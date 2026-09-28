@@ -2,12 +2,12 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from job_agent.answers import JobAnswers, check_against_bank, load_bank, load_job_answers, save_job_answers
-from job_agent.config import Paths
+from job_agent.config import DASHBOARD_PORT, Paths
 from job_agent.store import InvalidTransition, JobNotFound, Store
 
 STATIC = Path(__file__).parent / "static"
@@ -21,8 +21,21 @@ class RetailorIn(BaseModel):
     note: str
 
 
-def create_app(paths: Paths) -> FastAPI:
+def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool = False) -> FastAPI:
     app = FastAPI(title="job-agent")
+    allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", "127.0.0.1", "localhost"}
+    if allow_test_host:
+        allowed_hosts.add("testserver")
+
+    @app.middleware("http")
+    async def local_only(request: Request, call_next):
+        # DNS-rebinding guard: only answer requests addressed to the loopback host.
+        if request.headers.get("host", "").lower() not in allowed_hosts:
+            return PlainTextResponse("forbidden host", status_code=403)
+        # Cross-site request guard: a custom header forces a CORS preflight, which we never grant.
+        if request.method != "GET" and request.headers.get("x-job-agent") != "1":
+            return PlainTextResponse("missing X-Job-Agent header", status_code=403)
+        return await call_next(request)
 
     def _job(store: Store, job_id: int):
         try:

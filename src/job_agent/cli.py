@@ -94,7 +94,7 @@ def cmd_serve(args, paths, store):
     from job_agent.dashboard.app import create_app
 
     _print({"ok": True, "url": f"http://{DASHBOARD_HOST}:{args.port}"})
-    uvicorn.run(create_app(paths), host=DASHBOARD_HOST, port=args.port)
+    uvicorn.run(create_app(paths, port=args.port), host=DASHBOARD_HOST, port=args.port)
     return 0
 
 

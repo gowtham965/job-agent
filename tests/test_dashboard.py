@@ -1,10 +1,11 @@
 import json
+import re
 
 import pytest
 from fastapi.testclient import TestClient
 
 from conftest import write_yaml
-from job_agent.dashboard.app import create_app
+from job_agent.dashboard.app import STATIC, create_app
 from job_agent.store import Store
 
 
@@ -22,7 +23,13 @@ def client(home):
         {"question": "Why us?", "answer": "RAG work.", "source": "drafted"},
     ]}), encoding="utf-8")
     (d / "resume.pdf").write_bytes(b"%PDF-1.4 fake")
-    return TestClient(create_app(home))
+    return TestClient(create_app(home, allow_test_host=True), headers={"X-Job-Agent": "1"})
+
+
+@pytest.fixture
+def bare_client(client, home):
+    """Same app and data, but without the X-Job-Agent header."""
+    return TestClient(create_app(home, allow_test_host=True))
 
 
 def test_index_served(client):
@@ -76,3 +83,50 @@ def test_jobs_list_includes_ats_score(client, home):
     with Store(home.db) as s:
         s.set_ats(1, 82)
     assert client.get("/api/jobs?status=ready").json()[0]["ats_score"] == 82
+
+
+def test_post_without_header_is_forbidden_and_job_unchanged(bare_client, home):
+    assert bare_client.post("/api/jobs/1/approve").status_code == 403
+    with Store(home.db) as s:
+        assert s.get(1).status == "ready"
+
+
+def test_post_with_header_allowed(client):
+    assert client.post("/api/jobs/1/approve").status_code == 200
+
+
+def test_get_with_foreign_host_forbidden(client):
+    assert client.get("/api/counts", headers={"Host": "evil.example"}).status_code == 403
+
+
+def test_local_hosts_allowed_without_test_flag(home):
+    c = TestClient(create_app(home), headers={"X-Job-Agent": "1"})
+    assert c.get("/api/counts").status_code == 403  # "testserver" is not allowed by default
+    for host in ("127.0.0.1:8765", "localhost:8765", "127.0.0.1", "localhost"):
+        assert c.get("/api/counts", headers={"Host": host}).status_code == 200
+    assert c.get("/api/counts", headers={"Host": "127.0.0.1:9999"}).status_code == 403
+
+
+XSS = ["<script>alert(1)</script>", "<img src=x onerror=alert(1)>"]
+
+
+def test_xss_payloads_returned_raw_and_index_escapes(home):
+    with Store(home.db) as s:
+        s.add_job(site="other", url="https://x.com/xss", company=XSS[1], title=XSS[0], tier="good_fit")
+    (home.job_dir(1) / "jd.md").write_text(" ".join(XSS), encoding="utf-8")
+    c = TestClient(create_app(home, allow_test_host=True), headers={"X-Job-Agent": "1"})
+    d = c.get("/api/jobs/1").json()
+    assert d["job"]["title"] == XSS[0] and d["job"]["company"] == XSS[1]
+    assert d["jd"] == " ".join(XSS)
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    for field in ("title", "company", "answer", "reason", "note"):
+        uses = list(re.finditer(r"\b\w+\.%s\b" % field, html))
+        assert uses, field
+        for m in uses:
+            escaped = html[:m.start()].endswith("esc(")
+            # a truthiness check (`x.reason ? ...`) or a comparison/assignment is not an HTML sink
+            not_a_sink = re.match(r"\s*(\?|!==|=[^=])", html[m.end():])
+            assert escaped or not_a_sink, (field, html[m.start() - 20:m.end() + 10])
+    assert "${jd}" not in html
+    assert re.search(r"highlight\(jd,", html)  # jd goes through highlight(), which calls esc() first
+    assert "let html = esc(text);" in html
