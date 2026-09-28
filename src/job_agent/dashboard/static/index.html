@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>job-agent</title>
+<style>
+:root { --bg:#f7f7f5; --panel:#fff; --ink:#1b1b1b; --muted:#666; --line:#e2e2de; --accent:#1f3864;
+        --good:#1e7a3c; --stretch:#b86b00; --unclear:#777; --drafted:#fff6c7; }
+* { box-sizing: border-box; }
+body { margin:0; font: 14px/1.45 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink); }
+header { display:flex; gap:8px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel); }
+header h1 { font-size:16px; margin:0 16px 0 0; color:var(--accent); }
+.tab { border:1px solid var(--line); background:none; padding:4px 10px; border-radius:6px; cursor:pointer; }
+.tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+main { display:grid; grid-template-columns: 280px 1fr; height: calc(100vh - 49px); }
+#list { overflow:auto; border-right:1px solid var(--line); background:var(--panel); }
+.item { padding:10px 12px; border-bottom:1px solid var(--line); cursor:pointer; }
+.item:hover, .item.sel { background:#eef1f7; }
+.item .t { font-weight:600; }
+.item .c { color:var(--muted); font-size:12px; }
+.badge { display:inline-block; font-size:11px; padding:1px 6px; border-radius:10px; color:#fff; margin-right:4px; }
+.good_fit { background:var(--good); } .stretch { background:var(--stretch); } .unclear, .too_senior { background:var(--unclear); }
+#detail { display:grid; grid-template-columns: 1fr 1.1fr 1fr; gap:0; overflow:hidden; }
+#detail > section { overflow:auto; padding:12px 14px; border-right:1px solid var(--line); }
+#detail h2 { font-size:13px; text-transform:uppercase; color:var(--muted); margin:0 0 8px; }
+#jd { white-space:pre-wrap; }
+mark { background:#cfe8d6; }
+iframe { width:100%; height: calc(100vh - 110px); border:1px solid var(--line); background:#fff; }
+.qa { margin-bottom:10px; }
+.qa label { display:block; font-weight:600; font-size:12px; margin-bottom:2px; }
+.qa textarea { width:100%; min-height:48px; font:inherit; padding:6px; border:1px solid var(--line); border-radius:4px; }
+.qa.drafted textarea { background:var(--drafted); }
+.qa.bank textarea { background:#f0f0f0; }
+.actions { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
+.actions button { padding:6px 12px; border-radius:6px; border:1px solid var(--line); cursor:pointer; background:#fff; }
+.actions .approve { background:var(--good); color:#fff; border-color:var(--good); }
+.meta { color:var(--muted); font-size:12px; margin-bottom:8px; }
+.missing { color:#a33; }
+#msg { color:#a33; font-size:12px; }
+.empty { padding:24px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>job-agent</h1>
+  <div id="tabs"></div>
+</header>
+<main>
+  <div id="list"></div>
+  <div id="detail"><div class="empty">Select a job.</div></div>
+</main>
+<script>
+const TABS = [["ready","Ready"],["needs_attention","Needs attention"],["approved","Approved"],["filled","Filled"],["submitted","Submitted"],["skipped","Skipped"],["rejected","Rejected"]];
+const TIER_LABEL = {good_fit:"good fit", stretch:"stretch", unclear:"unclear", too_senior:"too senior"};
+let tab = "ready", current = null;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function highlight(text, terms) {
+  let html = esc(text);
+  if (!terms || !terms.length) return html;
+  const alt = terms.map(t => esc(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return html.replace(new RegExp("(?<![A-Za-z0-9])(" + alt + ")(?![A-Za-z0-9])", "gi"), "<mark>$1</mark>");
+}
+
+async function loadTabs() {
+  const counts = await api("/api/counts");
+  document.getElementById("tabs").innerHTML = TABS.map(([k, label]) =>
+    `<button class="tab ${k === tab ? "active" : ""}" data-k="${k}">${label} (${counts[k] || 0})</button>`).join(" ");
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => { tab = b.dataset.k; refresh(); });
+}
+
+async function loadList() {
+  const jobs = await api(`/api/jobs?status=${tab}`);
+  const el = document.getElementById("list");
+  if (!jobs.length) { el.innerHTML = `<div class="empty">Nothing here.</div>`; return; }
+  el.innerHTML = jobs.map(j => `
+    <div class="item ${current && current.job.id === j.id ? "sel" : ""}" data-id="${j.id}">
+      <div><span class="badge ${j.tier}">${TIER_LABEL[j.tier] || j.tier}</span>${j.match_pct != null ? j.match_pct + "% match" : ""}</div>
+      <div class="t">${esc(j.title)}</div>
+      <div class="c">${esc(j.company)} · ${esc(j.site)}${j.location ? " · " + esc(j.location) : ""}</div>
+      ${j.reason ? `<div class="c">${esc(j.reason)}</div>` : ""}
+    </div>`).join("");
+  el.querySelectorAll(".item").forEach(i => i.onclick = () => show(+i.dataset.id));
+}
+
+function answersHtml(a, editable) {
+  if (!a) return `<div class="meta">No answers yet.</div>`;
+  const upload = a.resume_upload === false ? `<div class="meta">Site sends its own profile resume (no upload).</div>` : "";
+  return upload + a.answers.map((q, i) => `
+    <div class="qa ${q.source}">
+      <label>${esc(q.question)} <span class="meta">(${q.source}${q.edited ? ", edited" : ""})</span></label>
+      <textarea data-i="${i}" ${editable && q.source === "drafted" ? "" : "readonly"}>${esc(q.answer)}</textarea>
+    </div>`).join("");
+}
+
+async function show(id) {
+  current = await api(`/api/jobs/${id}`);
+  const { job, jd, report, answers, has_pdf } = current;
+  const editable = job.status === "ready";
+  const matched = report?.matched || [], missing = report?.missing || [];
+  document.getElementById("detail").innerHTML = `
+    <section>
+      <h2>Job description</h2>
+      <div class="meta"><a href="${esc(job.url)}" target="_blank" rel="noopener">${esc(job.title)} — ${esc(job.company)}</a><br>
+        Min years: ${job.min_years ?? "not stated"} · ${TIER_LABEL[job.tier] || job.tier}</div>
+      ${missing.length ? `<div class="meta missing">JD terms not on resume: ${missing.map(esc).join(", ")}</div>` : ""}
+      <div id="jd">${highlight(jd, matched)}</div>
+    </section>
+    <section>
+      <h2>Resume</h2>
+      ${report?.layout ? `<div class="meta">fill ${Math.round(report.layout.fill * 100)}% · ${report.layout.pages} page(s) · short tails ${report.layout.short_tails.length} · attempt ${report.attempt}</div>` : ""}
+      ${has_pdf ? `<iframe src="/api/jobs/${job.id}/resume.pdf#view=FitH"></iframe>` : `<div class="meta">No PDF yet.</div>`}
+    </section>
+    <section>
+      <h2>Answers</h2>
+      <div id="answers">${answersHtml(answers, editable)}</div>
+      ${editable ? `<div class="actions">
+        <button class="approve" id="approve">Approve</button>
+        <button id="skip">Skip</button>
+        <button id="retailor">Re-tailor…</button>
+      </div>` : `<div class="meta">Status: ${esc(job.status)}${job.note ? " · note: " + esc(job.note) : ""}</div>`}
+      <div id="msg"></div>
+    </section>`;
+  if (editable) {
+    document.getElementById("approve").onclick = approve;
+    document.getElementById("skip").onclick = async () => {
+      const reason = prompt("Why skip? (optional)") ?? "";
+      await act(`/api/jobs/${job.id}/skip`, { reason });
+    };
+    document.getElementById("retailor").onclick = async () => {
+      const note = prompt("What should change in the resume?");
+      if (note) await act(`/api/jobs/${job.id}/retailor`, { note });
+    };
+  }
+  loadList();
+}
+
+async function saveAnswers() {
+  const a = structuredClone(current.answers);
+  document.querySelectorAll("#answers textarea").forEach(t => {
+    const q = a.answers[+t.dataset.i];
+    if (q.answer !== t.value) { q.answer = t.value; q.edited = true; }
+  });
+  await api(`/api/jobs/${current.job.id}/answers`, { method: "PUT", body: JSON.stringify(a) });
+}
+
+async function approve() {
+  try {
+    if (current.answers) await saveAnswers();
+    await act(`/api/jobs/${current.job.id}/approve`, {});
+  } catch (e) { document.getElementById("msg").textContent = e.message; }
+}
+
+async function act(path, body) {
+  try {
+    await api(path, { method: "POST", body: JSON.stringify(body) });
+    current = null;
+    document.getElementById("detail").innerHTML = `<div class="empty">Done. Select the next job.</div>`;
+    refresh();
+  } catch (e) { document.getElementById("msg").textContent = e.message; }
+}
+
+function refresh() { loadTabs(); loadList(); }
+refresh();
+</script>
+</body>
+</html>
