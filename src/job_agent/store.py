@@ -151,6 +151,8 @@ _CONTACT_COLUMNS = ("id, job_id, name, headline, profile_url, relation, why, ema
 
 def _stamp(now: datetime | None) -> tuple[datetime, str]:
     now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:  # naive means UTC, same as referrals._aware
+        now = now.replace(tzinfo=timezone.utc)
     return now, now.astimezone(timezone.utc).isoformat(timespec="seconds")
 
 

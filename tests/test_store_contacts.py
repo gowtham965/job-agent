@@ -222,3 +222,9 @@ def test_profile_key_and_backfill(tmp_path):
         s.conn.commit()
     with Store(db) as s:
         assert s.conn.execute("SELECT profile_key FROM contacts").fetchone()[0] == "https://www.linkedin.com/in/q"
+
+
+def test_stamp_treats_naive_as_utc():
+    from job_agent.store import _stamp
+
+    assert _stamp(datetime(2026, 1, 1, 0, 0))[1] == "2026-01-01T00:00:00+00:00"
