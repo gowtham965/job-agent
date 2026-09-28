@@ -133,7 +133,9 @@ def cmd_contact_followup(args, paths, store):
     data = json.loads(Path(args.file).read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError('expected a JSON object like {"follow_up": "..."}')
-    contact = store.set_follow_up(args.contact_id, str(data.get("follow_up", "")))
+    if not isinstance(data.get("follow_up"), str):
+        raise ValueError("follow_up must be a string")
+    contact = store.set_follow_up(args.contact_id, data["follow_up"])
     _print({"ok": True, "contact": asdict(contact)})
     return 0
 

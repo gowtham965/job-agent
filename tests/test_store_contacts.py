@@ -191,3 +191,12 @@ def test_migrates_old_db_without_contacts_or_hold_override(tmp_path):
     with Store(db) as s:
         assert s.get(1).hold_override == 0
         assert s.add_contact(1, _c(1), now=NOW) == 1
+
+
+def test_follow_up_stripped_and_capped(store):
+    job = _job(store)
+    cid = store.add_contact(job, _c(1), now=NOW)
+    store.set_contact_status(cid, "sent", now=NOW)
+    with pytest.raises(ValueError, match="1000"):
+        store.set_follow_up(cid, "x" * 1001)
+    assert store.set_follow_up(cid, "  hi  ").follow_up == "hi"

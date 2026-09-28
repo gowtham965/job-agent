@@ -144,6 +144,7 @@ class Contact:
     sent_at: str | None
 
 
+FOLLOW_UP_MAX = 1000
 _CONTACT_COLUMNS = ("id, job_id, name, headline, profile_url, relation, why, email, email_source, connection_note, "
                     "message, email_subject, email_body, follow_up, status, followed_up, created_at, updated_at, sent_at")
 
@@ -330,8 +331,11 @@ class Store:
         c = self.get_contact(contact_id)
         if c.status != "sent" or c.followed_up:
             raise InvalidTransition(f"contact {contact_id}: one follow-up can be drafted, only while status is sent")
-        if not text.strip():
+        text = text.strip()
+        if not text:
             raise ValueError("follow_up is empty")
+        if len(text) > FOLLOW_UP_MAX:
+            raise ValueError(f"follow_up is {len(text)} characters; the limit is {FOLLOW_UP_MAX}")
         with self.conn:
             self.conn.execute("UPDATE contacts SET follow_up = ?, followed_up = 1, updated_at = ? WHERE id = ?",
                               (text, stamp, contact_id))

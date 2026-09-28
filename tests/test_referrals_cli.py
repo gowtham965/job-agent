@@ -100,3 +100,19 @@ def test_next_approved_splits_held_jobs(capsys, home, tmp_path):
         s.set_hold_override(held)
     _, out = _run(capsys, home, "next-approved")
     assert sorted(j["id"] for j in out["ready_to_fill"]) == [held, free] and out["held"] == []
+
+
+def test_followup_rejects_non_string_and_strips(capsys, home, tmp_path):
+    _ready_job(home)
+    _run(capsys, home, "contact-add", "1", "--file", _contact_file(tmp_path))
+    _run(capsys, home, "contact-status", "1", "sent")
+    f = tmp_path / "fu.json"
+    for bad in (None, 5):
+        f.write_text(json.dumps({"follow_up": bad}), encoding="utf-8")
+        code, out = _run(capsys, home, "contact-followup", "1", "--file", str(f))
+        assert code == 1 and out["ok"] is False
+        with Store(home.db) as s:
+            assert s.get_contact(1).followed_up == 0
+    f.write_text(json.dumps({"follow_up": "  hi  "}), encoding="utf-8")
+    code, out = _run(capsys, home, "contact-followup", "1", "--file", str(f))
+    assert code == 0 and out["contact"]["follow_up"] == "hi"
