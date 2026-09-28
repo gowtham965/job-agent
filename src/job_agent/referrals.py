@@ -57,7 +57,7 @@ class Drafts(BaseModel):
 
     @model_validator(mode="after")
     def _email_pair(self):
-        if bool(self.email_subject) != bool(self.email_body):
+        if bool((self.email_subject or "").strip()) != bool((self.email_body or "").strip()):
             raise ValueError("email_subject and email_body must be given together")
         return self
 
@@ -90,7 +90,7 @@ class ContactIn(Drafts):
                 raise ValueError(f"email looks invalid: {self.email!r}")
             if not is_http_url(self.email_source):
                 raise ValueError("email_source (an http(s) URL where the email is publicly listed) is required with email")
-            if not (self.email_subject and self.email_body):
+            if not ((self.email_subject or "").strip() and (self.email_body or "").strip()):
                 raise ValueError("email_subject and email_body are required when email is set")
         elif self.email_source or self.email_subject or self.email_body:
             raise ValueError("email_source, email_subject and email_body need an email")

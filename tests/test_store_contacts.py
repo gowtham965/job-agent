@@ -228,3 +228,12 @@ def test_stamp_treats_naive_as_utc():
     from job_agent.store import _stamp
 
     assert _stamp(datetime(2026, 1, 1, 0, 0))[1] == "2026-01-01T00:00:00+00:00"
+
+
+def test_update_drafts_whitespace_email_refused(store):
+    job = _job(store)
+    cid = store.add_contact(job, _c(1, email="a@b.com", email_source="https://b.com/team",
+                                    email_subject="s", email_body="b"), now=NOW)
+    ws = Drafts.model_construct(connection_note="hi", message="m", email_subject="  ", email_body="  ")
+    with pytest.raises(ValueError, match="email_subject and email_body"):
+        store.update_contact_drafts(cid, ws)

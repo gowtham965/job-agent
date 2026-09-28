@@ -140,3 +140,10 @@ def test_email_and_source_stripped():
                      "email_subject": "Hi", "email_body": "Body"})
     assert c.email == "priya@example.com"
     assert c.email_source == "https://priya.dev"
+
+
+def test_whitespace_only_email_pair_refused():
+    with pytest.raises(ValidationError):
+        ContactIn(**BASE, email="a@b.com", email_source="https://b.com/team", email_subject="  ", email_body="  ")
+    with pytest.raises(ValidationError):
+        Drafts(connection_note="hi", message="m", email_subject="  ", email_body="x")

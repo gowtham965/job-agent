@@ -330,7 +330,8 @@ class Store:
         c = self.get_contact(contact_id)
         if c.status != "suggested":
             raise InvalidTransition(f"contact {contact_id} is {c.status}; drafts are frozen once sent")
-        if c.email and not (drafts.email_subject and drafts.email_body):
+        subject, body = (drafts.email_subject or "").strip(), (drafts.email_body or "").strip()
+        if c.email and not (subject and body):
             raise ValueError("this contact has an email; email_subject and email_body are required")
         if not c.email and (drafts.email_subject or drafts.email_body):
             raise ValueError("this contact has no email; leave email_subject and email_body empty")
