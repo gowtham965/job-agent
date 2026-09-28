@@ -130,3 +130,14 @@ def test_xss_payloads_returned_raw_and_index_escapes(home):
     assert "${jd}" not in html
     assert re.search(r"highlight\(jd,", html)  # jd goes through highlight(), which calls esc() first
     assert "let html = esc(text);" in html
+
+
+def test_retailor_resets_render_attempts(client, home):
+    from job_agent.pipeline import _previous_attempt
+
+    d = home.job_dir(1)
+    (d / "report.json").write_text(json.dumps({"ok": False, "attempt": 3}), encoding="utf-8")
+    assert client.post("/api/jobs/1/retailor", json={"note": "shorter summary"}).status_code == 200
+    assert not (d / "report.json").exists()
+    assert json.loads((d / "report.prev.json").read_text(encoding="utf-8"))["attempt"] == 3
+    assert _previous_attempt(d / "report.json") == 0

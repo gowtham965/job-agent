@@ -106,6 +106,10 @@ def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool =
 
     @app.post("/api/jobs/{job_id}/retailor")
     def retailor(job_id: int, body: RetailorIn):
-        return _transition(job_id, "found", note=body.note)
+        job = _transition(job_id, "found", note=body.note)
+        report = paths.job_dir(job_id) / "report.json"
+        if report.exists():  # the next render starts again at attempt 1
+            report.replace(report.with_name("report.prev.json"))
+        return job
 
     return app
