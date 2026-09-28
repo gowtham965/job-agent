@@ -1,0 +1,164 @@
+import argparse
+import json
+import os
+from dataclasses import asdict
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from job_agent.answers import JobAnswers, check_against_bank, load_bank, load_job_answers, save_job_answers
+from job_agent.config import DASHBOARD_HOST, DASHBOARD_PORT, Paths
+from job_agent.pipeline import ready_problems, run_render
+from job_agent.store import SITES, TIERS, TRANSITIONS, InvalidTransition, JobNotFound, Store
+
+
+def _print(obj) -> None:
+    print(json.dumps(obj, indent=2, default=str, ensure_ascii=False))
+
+
+def cmd_add_job(args, paths, store):
+    jd = Path(args.jd_file).read_text(encoding="utf-8")
+    job_id, created = store.add_job(site=args.site, url=args.url, company=args.company, title=args.title,
+                                    tier=args.tier, location=args.location, min_years=args.min_years)
+    if created:
+        (paths.job_dir(job_id) / "jd.md").write_text(jd, encoding="utf-8")
+    _print({"id": job_id, "created": created})
+    return 0
+
+
+def cmd_reject(args, paths, store):
+    _print({"ok": True, "job": asdict(store.set_status(args.id, "rejected", reason=args.reason))})
+    return 0
+
+
+def cmd_render(args, paths, store):
+    _print(run_render(paths, store, args.id))
+    return 0
+
+
+def cmd_set_answers(args, paths, store):
+    store.get(args.id)
+    try:
+        ja = JobAnswers.model_validate_json(Path(args.file).read_text(encoding="utf-8"))
+    except ValidationError as e:
+        _print({"ok": False, "errors": [str(e)]})
+        return 1
+    errors = check_against_bank(ja, load_bank(paths.answers))
+    if not errors:
+        save_job_answers(paths.job_dir(args.id) / "answers.json", ja)
+    _print({"ok": not errors, "errors": errors})
+    return 0 if not errors else 1
+
+
+def cmd_mark(args, paths, store):
+    if args.status == "ready":
+        problems = ready_problems(paths, args.id)
+        if problems:
+            _print({"ok": False, "errors": problems})
+            return 1
+    _print({"ok": True, "job": asdict(store.set_status(args.id, args.status, reason=args.reason))})
+    return 0
+
+
+def cmd_list(args, paths, store):
+    _print([asdict(j) for j in store.list(args.status)])
+    return 0
+
+
+def cmd_show(args, paths, store):
+    job = store.get(args.id)
+    d = paths.job_dir(args.id)
+    _print({"job": asdict(job), "dir": str(d), "files": sorted(p.name for p in d.iterdir())})
+    return 0
+
+
+def cmd_next_approved(args, paths, store):
+    out = []
+    for job in store.list("approved"):
+        d = paths.job_dir(job.id)
+        answers = load_job_answers(d / "answers.json").model_dump() if (d / "answers.json").exists() else None
+        out.append({**asdict(job), "resume_pdf": str((d / "resume.pdf").resolve()), "answers": answers})
+    _print(out)
+    return 0
+
+
+def cmd_status(args, paths, store):
+    _print({"counts": store.counts(), "answers_blank": load_bank(paths.answers).blank_fields(),
+            "profile_exists": paths.profile.exists()})
+    return 0
+
+
+def cmd_serve(args, paths, store):
+    import uvicorn
+
+    from job_agent.dashboard.app import create_app
+
+    uvicorn.run(create_app(paths), host=DASHBOARD_HOST, port=args.port)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="job-agent")
+    parser.add_argument("--home", default=os.environ.get("JOB_AGENT_HOME", "."))
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("add-job")
+    p.add_argument("--site", required=True, choices=SITES)
+    p.add_argument("--url", required=True)
+    p.add_argument("--company", required=True)
+    p.add_argument("--title", required=True)
+    p.add_argument("--location")
+    p.add_argument("--jd-file", required=True)
+    p.add_argument("--min-years", type=int)
+    p.add_argument("--tier", required=True, choices=TIERS)
+    p.set_defaults(func=cmd_add_job)
+
+    p = sub.add_parser("reject")
+    p.add_argument("id", type=int)
+    p.add_argument("--reason", required=True)
+    p.set_defaults(func=cmd_reject)
+
+    p = sub.add_parser("render")
+    p.add_argument("id", type=int)
+    p.set_defaults(func=cmd_render)
+
+    p = sub.add_parser("set-answers")
+    p.add_argument("id", type=int)
+    p.add_argument("--file", required=True)
+    p.set_defaults(func=cmd_set_answers)
+
+    p = sub.add_parser("mark")
+    p.add_argument("id", type=int)
+    p.add_argument("status", choices=sorted(TRANSITIONS))
+    p.add_argument("--reason")
+    p.set_defaults(func=cmd_mark)
+
+    p = sub.add_parser("list")
+    p.add_argument("--status", choices=sorted(TRANSITIONS))
+    p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("show")
+    p.add_argument("id", type=int)
+    p.set_defaults(func=cmd_show)
+
+    sub.add_parser("next-approved").set_defaults(func=cmd_next_approved)
+    sub.add_parser("status").set_defaults(func=cmd_status)
+
+    p = sub.add_parser("serve")
+    p.add_argument("--port", type=int, default=DASHBOARD_PORT)
+    p.set_defaults(func=cmd_serve)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    paths = Paths(Path(args.home).resolve())
+    with Store(paths.db) as store:
+        try:
+            return args.func(args, paths, store)
+        except JobNotFound as e:
+            _print({"ok": False, "errors": [f"job {e} not found"]})
+            return 2
+        except (InvalidTransition, ValueError) as e:
+            _print({"ok": False, "errors": [str(e)]})
+            return 1

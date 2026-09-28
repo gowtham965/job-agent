@@ -1,0 +1,112 @@
+import json
+
+import pytest
+
+from conftest import write_yaml
+from job_agent.cli import main
+from job_agent.pipeline import ready_problems, run_render
+from job_agent.store import Store
+
+
+def _run(capsys, home, *args):
+    code = main(["--home", str(home.root), *args])
+    return code, json.loads(capsys.readouterr().out)
+
+
+def _add_job(capsys, home, tmp_path, url="https://www.linkedin.com/jobs/view/1/"):
+    jd = tmp_path / "jd.txt"
+    jd.write_text("AI Engineer. Python, LangGraph, RAG, Kubernetes. 0-1 years.", encoding="utf-8")
+    return _run(capsys, home, "add-job", "--site", "linkedin", "--url", url, "--company", "Acme",
+                "--title", "AI Engineer", "--jd-file", str(jd), "--min-years", "0", "--tier", "good_fit")
+
+
+def test_add_job_writes_jd_and_dedupes(capsys, home, tmp_path):
+    code, out = _add_job(capsys, home, tmp_path)
+    assert code == 0 and out == {"id": 1, "created": True}
+    assert "LangGraph" in (home.job_dir(1) / "jd.md").read_text()
+    _, again = _add_job(capsys, home, tmp_path, url="https://www.linkedin.com/jobs/view/1/?refId=zz")
+    assert again == {"id": 1, "created": False}
+
+
+def test_render_missing_resume_reports_error_not_traceback(capsys, home, tmp_path):
+    _add_job(capsys, home, tmp_path)
+    code, report = _run(capsys, home, "render", "1")
+    assert code == 0
+    assert report["ok"] is False
+    assert "Could not read resume" in report["errors"][0]
+
+
+def test_render_malformed_resume_reports_error(capsys, home, tmp_path):
+    _add_job(capsys, home, tmp_path)
+    (home.job_dir(1) / "resume.yaml").write_text("summary: [unclosed", encoding="utf-8")
+    _, report = _run(capsys, home, "render", "1")
+    assert report["ok"] is False and "Invalid YAML" in report["errors"][0]
+
+
+def test_render_stops_on_verify_failure_without_pdf(capsys, home, tmp_path, resume_data):
+    _add_job(capsys, home, tmp_path)
+    resume_data["skills"][0]["items"].append("Kubernetes")
+    write_yaml(home.job_dir(1) / "resume.yaml", resume_data)
+    _, report = _run(capsys, home, "render", "1")
+    assert report["ok"] is False
+    assert any("Kubernetes" in v for v in report["verify"])
+    assert report["layout"] is None
+    assert not (home.job_dir(1) / "resume.pdf").exists()
+
+
+@pytest.mark.browser
+def test_render_full_pipeline_counts_attempts(capsys, home, tmp_path, resume_data):
+    _add_job(capsys, home, tmp_path)
+    write_yaml(home.job_dir(1) / "resume.yaml", resume_data)
+    _, first = _run(capsys, home, "render", "1")
+    _, second = _run(capsys, home, "render", "1")
+    assert first["attempt"] == 1 and second["attempt"] == 2
+    assert first["verify"] == []
+    assert first["layout"]["pages"] == 1
+    assert "LangGraph" in first["matched"] and "Kubernetes" in first["missing"]
+    with Store(home.db) as s:
+        assert s.get(1).match_pct == first["match_pct"]
+
+
+def test_mark_ready_refused_without_ok_report_and_answers(capsys, home, tmp_path):
+    _add_job(capsys, home, tmp_path)
+    code, out = _run(capsys, home, "mark", "1", "ready")
+    assert code == 1
+    assert any("report" in e for e in out["errors"])
+
+
+def test_ready_problems_clear_when_report_ok_and_answers_valid(home, tmp_path):
+    with Store(home.db) as s:
+        s.add_job(site="naukri", url="https://naukri.com/1", company="A", title="B", tier="good_fit")
+    d = home.job_dir(1)
+    (d / "report.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+    (d / "answers.json").write_text(json.dumps({"answers": []}), encoding="utf-8")
+    assert ready_problems(home, 1) == []
+
+
+def test_set_answers_validates_against_bank(capsys, home, tmp_path):
+    _add_job(capsys, home, tmp_path)
+    write_yaml(home.answers, {"notice_period": "Immediate"})
+    f = tmp_path / "a.json"
+    f.write_text(json.dumps({"answers": [
+        {"question": "Notice?", "answer": "30 days", "source": "bank", "bank_key": "notice_period"}
+    ]}), encoding="utf-8")
+    code, out = _run(capsys, home, "set-answers", "1", "--file", str(f))
+    assert code == 1 and out["ok"] is False
+    assert not (home.job_dir(1) / "answers.json").exists()
+
+
+def test_invalid_transition_and_missing_job(capsys, home, tmp_path):
+    _add_job(capsys, home, tmp_path)
+    code, out = _run(capsys, home, "mark", "1", "submitted")
+    assert code == 1 and "cannot go from" in out["errors"][0]
+    code, out = _run(capsys, home, "reject", "99", "--reason", "x")
+    assert code == 2
+
+
+def test_status_and_list(capsys, home, tmp_path):
+    _add_job(capsys, home, tmp_path)
+    _, counts = _run(capsys, home, "status")
+    assert counts["counts"] == {"found": 1}
+    _, jobs = _run(capsys, home, "list", "--status", "found")
+    assert jobs[0]["company"] == "Acme"
