@@ -45,7 +45,7 @@ def numbers_in(text: str) -> set[str]:
 
 
 def profile_text(profile: Profile) -> str:
-    return yaml.safe_dump(profile.model_dump(), allow_unicode=True)
+    return yaml.safe_dump(profile.model_dump(), allow_unicode=True, width=float("inf"))
 
 
 def _alias_set(items: list[str]) -> set[str]:

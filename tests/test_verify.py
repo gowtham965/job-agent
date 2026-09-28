@@ -1,3 +1,4 @@
+from job_agent.profile import Profile
 from job_agent.resume import Resume
 from job_agent.terms import aliases, contains_term
 from job_agent.verify import numbers_in, verify
@@ -97,3 +98,30 @@ def test_contains_term_handles_symbols():
 def test_aliases_split_parenthetical():
     assert aliases("Large Language Models (LLMs)") == ["Large Language Models (LLMs)", "Large Language Models", "LLMs"]
     assert aliases("Python") == ["Python"]
+
+
+def test_multiword_tech_term_not_wrapped_in_yaml_dump(profile_data, resume_data):
+    """Regression: multi-word tech terms split across YAML lines falsely reject resumes.
+
+    Without width=float("inf"), yaml.safe_dump wraps lines at 80 chars default,
+    which can split terms like "GitHub Actions" or "Power BI" across line breaks
+    when they appear in long profile text. This breaks regex matching since the
+    text becomes "GitHub\n  Actions" instead of "GitHub Actions".
+    The fix: pass width=float("inf") to profile_text() to prevent wrapping.
+    """
+    # Manually add a long tech mention to force YAML wrapping without affecting number validation
+    profile_data["projects"][0]["bullets"][0]["text"] = (
+        "Built and deployed sophisticated search system with 8,159 chunks, "
+        "integrating with Power BI and GitHub Actions for dashboard and CI/CD."
+    )
+
+    # Resume mentions both Power BI and GitHub Actions, grounded by profile mention
+    resume_data["projects"][0]["bullets"][0]["text"] = (
+        "Created retrieval system over 8,159 indexed chunks; "
+        "built Power BI dashboard and GitHub Actions for analytics."
+    )
+
+    # Should pass: Power BI and GitHub Actions appear in both profile and resume
+    profile = Profile.model_validate(profile_data)
+    resume = Resume.model_validate(resume_data)
+    assert verify(profile, resume).ok
