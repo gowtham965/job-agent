@@ -92,3 +92,11 @@ def test_follow_up_ready_after_draft(client, home):
     assert data["follow_ups_due"] == []
     assert data["follow_ups_ready"] == [
         {"id": 1, "job_id": 1, "name": "Priya S", "job_title": "AI Engineer", "follow_up": "Just following up."}]
+
+
+def test_hold_inactive_for_closed_job(client, home):
+    with Store(home.db) as s:
+        s.set_contact_status(1, "sent")
+        s.set_status(1, "skipped")
+    hold = client.get("/api/referrals").json()["jobs"][0]["hold"]
+    assert hold == {"held": False, "ends_at": None, "reason": "inactive"}

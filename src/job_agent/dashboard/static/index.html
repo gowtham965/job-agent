@@ -75,7 +75,7 @@ function highlight(text, terms) {
 
 async function loadTabs() {
   const counts = await api("/api/counts");
-  counts.referrals = (await api("/api/referrals")).jobs.length;
+  try { counts.referrals = (await api("/api/referrals")).jobs.length; } catch (_) { counts.referrals = 0; }
   document.getElementById("tabs").innerHTML = TABS.map(([k, label]) =>
     `<button class="tab ${k === tab ? "active" : ""}" data-k="${k}">${label} (${counts[k] || 0})</button>`).join(" ");
   document.querySelectorAll(".tab").forEach(b => b.onclick = () => { tab = b.dataset.k; refresh(); });
@@ -188,7 +188,7 @@ function holdLabel({ held, ends_at, reason }) {
     const ms = Math.max(0, new Date(ends_at) - Date.now());
     return `Held: ${Math.floor(ms / 86400000)}d ${Math.floor((ms % 86400000) / 3600000)}h left`;
   }
-  return { referred: "Referred ✓", override: "Applying now", expired: "Hold ended" }[reason] || "Not held";
+  return { referred: "Referred ✓", override: "Applying now", expired: "Hold ended", inactive: "Job closed" }[reason] || "Not held";
 }
 
 async function loadReferralList() {

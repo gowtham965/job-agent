@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from job_agent.answers import JobAnswers, check_against_bank, load_bank, load_job_answers, save_job_answers
 from job_agent.config import DASHBOARD_PORT, Paths
-from job_agent.referrals import Drafts, follow_up_due
+from job_agent.referrals import ELIGIBLE_JOB_STATUSES, Drafts, follow_up_due
 from job_agent.store import ContactNotFound, InvalidTransition, JobNotFound, Store
 
 STATIC = Path(__file__).parent / "static"
@@ -126,6 +126,11 @@ def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool =
             report.replace(report.with_name("report.prev.json"))
         return job
 
+    def _hold_json(s: Store, job_id: int, now: datetime) -> dict:
+        if s.get(job_id).status not in ELIGIBLE_JOB_STATUSES:
+            return {"held": False, "ends_at": None, "reason": "inactive"}
+        return asdict(s.hold(job_id, now=now))
+
     @app.get("/api/referrals")
     def referrals():
         now = datetime.now(timezone.utc)
@@ -136,7 +141,7 @@ def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool =
             jobs = [
                 {
                     "job": asdict(s.get(job_id)),
-                    "hold": asdict(s.hold(job_id, now=now)),
+                    "hold": _hold_json(s, job_id, now),
                     "contacts": [{**asdict(c), "follow_up_due": follow_up_due(c.status, c.sent_at, bool(c.followed_up), now)}
                                  for c in cs],
                 }
