@@ -9,7 +9,8 @@ from pydantic import ValidationError
 from job_agent.answers import JobAnswers, check_against_bank, load_bank, load_job_answers, save_job_answers
 from job_agent.config import DASHBOARD_HOST, DASHBOARD_PORT, Paths
 from job_agent.pipeline import ready_problems, run_render
-from job_agent.store import SITES, TIERS, TRANSITIONS, InvalidTransition, JobNotFound, Store
+from job_agent.referrals import CONTACT_STATUSES, ContactIn
+from job_agent.store import SITES, TIERS, TRANSITIONS, ContactNotFound, InvalidTransition, JobNotFound, Store
 
 
 def _print(obj) -> None:
@@ -92,18 +93,53 @@ def cmd_show(args, paths, store):
 
 
 def cmd_next_approved(args, paths, store):
-    out = []
+    ready, held = [], []
     for job in store.list("approved"):
+        hold = store.hold(job.id)
+        if hold.held:
+            held.append({"id": job.id, "title": job.title, "company": job.company, "hold_ends_at": hold.ends_at})
+            continue
         d = paths.job_dir(job.id)
         answers = load_job_answers(d / "answers.json").model_dump() if (d / "answers.json").exists() else None
-        out.append({**asdict(job), "resume_pdf": str((d / "resume.pdf").resolve()), "answers": answers})
-    _print(out)
+        ready.append({**asdict(job), "resume_pdf": str((d / "resume.pdf").resolve()), "answers": answers})
+    _print({"ready_to_fill": ready, "held": held})
     return 0
 
 
 def cmd_status(args, paths, store):
     _print({"counts": store.counts(), "answers_blank": load_bank(paths.answers).blank_fields(),
             "profile_exists": paths.profile.exists()})
+    return 0
+
+
+def cmd_contact_quota(args, paths, store):
+    _print(store.contact_quota())
+    return 0
+
+
+def cmd_contact_add(args, paths, store):
+    contact = ContactIn.model_validate_json(Path(args.file).read_text(encoding="utf-8"))
+    contact_id = store.add_contact(args.job_id, contact)
+    _print({"ok": True, "contact_id": contact_id, "left_today": store.contact_quota()["left_today"]})
+    return 0
+
+
+def cmd_contact_status(args, paths, store):
+    _print({"ok": True, "contact": asdict(store.set_contact_status(args.contact_id, args.status))})
+    return 0
+
+
+def cmd_contact_followup(args, paths, store):
+    data = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError('expected a JSON object like {"follow_up": "..."}')
+    contact = store.set_follow_up(args.contact_id, str(data.get("follow_up", "")))
+    _print({"ok": True, "contact": asdict(contact)})
+    return 0
+
+
+def cmd_contacts(args, paths, store):
+    _print([asdict(c) for c in store.list_contacts(args.job)])
     return 0
 
 
@@ -164,6 +200,27 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("next-approved").set_defaults(func=cmd_next_approved)
     sub.add_parser("status").set_defaults(func=cmd_status)
 
+    sub.add_parser("contact-quota").set_defaults(func=cmd_contact_quota)
+
+    p = sub.add_parser("contact-add")
+    p.add_argument("job_id", type=int)
+    p.add_argument("--file", required=True)
+    p.set_defaults(func=cmd_contact_add)
+
+    p = sub.add_parser("contact-status")
+    p.add_argument("contact_id", type=int)
+    p.add_argument("status", choices=CONTACT_STATUSES)
+    p.set_defaults(func=cmd_contact_status)
+
+    p = sub.add_parser("contact-followup")
+    p.add_argument("contact_id", type=int)
+    p.add_argument("--file", required=True)
+    p.set_defaults(func=cmd_contact_followup)
+
+    p = sub.add_parser("contacts")
+    p.add_argument("--job", type=int)
+    p.set_defaults(func=cmd_contacts)
+
     p = sub.add_parser("serve")
     p.add_argument("--port", type=int, default=DASHBOARD_PORT)
     p.set_defaults(func=cmd_serve)
@@ -178,6 +235,9 @@ def main(argv: list[str] | None = None) -> int:
             return args.func(args, paths, store)
         except JobNotFound as e:
             _print({"ok": False, "errors": [f"job {e} not found"]})
+            return 2
+        except ContactNotFound as e:
+            _print({"ok": False, "errors": [f"contact {e} not found"]})
             return 2
         except (InvalidTransition, ValueError, OSError) as e:
             _print({"ok": False, "errors": [str(e)]})
