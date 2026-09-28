@@ -140,7 +140,7 @@ it against the original.
    `{"verify": "ok", "lint": [...], "pages": 1, "fill": 0.91,
    "short_tails": [{"ref": "projects[0].bullets[1]", "last_line_fill": 0.18}]}`.
    Claude edits only the flagged items and renders again, for at most 4 rounds.
-   If it still fails, the status becomes `needs_attention` and the best attempt
+   If it still fails, the status becomes `needs_attention` and the last attempt
    is kept.
 5. **Answers.** Draft answers for the likely screening questions. Values from
    the answer bank get `source: bank`, and model-drafted ones get

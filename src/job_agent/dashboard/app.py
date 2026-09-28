@@ -80,6 +80,8 @@ def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool =
 
     @app.get("/api/jobs/{job_id}/resume.pdf")
     def resume_pdf(job_id: int):
+        with Store(paths.db) as s:
+            _job(s, job_id)  # 404 before job_dir() creates a folder
         pdf = paths.job_dir(job_id) / "resume.pdf"
         if not pdf.exists():
             raise HTTPException(404, "no resume rendered yet")

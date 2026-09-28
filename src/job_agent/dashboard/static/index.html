@@ -51,7 +51,7 @@ iframe { width:100%; height: calc(100vh - 110px); border:1px solid var(--line); 
   <div id="detail"><div class="empty">Select a job.</div></div>
 </main>
 <script>
-const TABS = [["ready","Ready"],["needs_attention","Needs attention"],["approved","Approved"],["filled","Filled"],["submitted","Submitted"],["skipped","Skipped"],["rejected","Rejected"]];
+const TABS = [["ready","Ready"],["needs_attention","Needs attention"],["approved","Approved"],["filled","Filled"],["submitted","Submitted"],["skipped","Skipped"],["rejected","Rejected"],["expired","Expired"]];
 const TIER_LABEL = {good_fit:"good fit", stretch:"stretch", unclear:"unclear", too_senior:"too senior"};
 let tab = "ready", current = null;
 
@@ -85,6 +85,7 @@ async function loadList() {
       <div><span class="badge ${j.tier}">${TIER_LABEL[j.tier] || j.tier}</span>${j.ats_score != null ? "ATS " + j.ats_score + " · " : ""}${j.match_pct != null ? j.match_pct + "% match" : ""}</div>
       <div class="t">${esc(j.title)}</div>
       <div class="c">${esc(j.company)} · ${esc(j.site)}${j.location ? " · " + esc(j.location) : ""}</div>
+      ${tab === "submitted" ? `<div class="c">Submitted ${esc(String(j.updated_at).slice(0, 10))}</div>` : ""}
       ${j.reason ? `<div class="c">${esc(j.reason)}</div>` : ""}
     </div>`).join("");
   el.querySelectorAll(".item").forEach(i => i.onclick = () => show(+i.dataset.id));

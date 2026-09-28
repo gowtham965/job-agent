@@ -156,3 +156,15 @@ def test_needs_attention_can_be_skipped_or_retailored_but_not_approved(client, h
     assert 'const actionable = ["ready", "needs_attention"].includes(job.status);' in html
     assert 'const editable = job.status === "ready";' in html
     assert re.search(r'\$\{editable \? `<button class="approve" id="approve">Approve</button>` : ""\}', html)
+
+
+def test_unknown_job_creates_no_folder(client, home):
+    assert client.get("/api/jobs/999/resume.pdf").status_code == 404
+    assert client.get("/api/jobs/999").status_code == 404
+    assert not (home.out / "0999").exists()
+
+
+def test_submitted_tab_shows_date_and_expired_tab_exists():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert '["expired","Expired"]' in html
+    assert 'tab === "submitted"' in html and "j.updated_at" in html

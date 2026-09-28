@@ -28,7 +28,7 @@ Claude in Chrome tools in the user's logged-in Chrome.
 ## Preflight
 
 1. Run `uv run job-agent status`. If `profile_exists` is false, stop and tell the user. If `answers_blank` is non-empty, list the blanks and ask the user to fill `answers.yaml` (the run can continue, but those jobs cannot become `ready`).
-2. Run `uv run job-agent list --status found`. Jobs that have a `note` came back from the dashboard's Re-tailor. Re-tailor them first (steps 3–6 below), applying the note.
+2. Run `uv run job-agent list --status found`. Process **every** `found` job first (steps 3–5 below), with or without a `note`: a job with a `note` came back from the dashboard's Re-tailor (apply the note); one without was left unfinished by an earlier run.
 
 ## `/job-hunt "<role>"`: search and prepare
 
@@ -50,11 +50,11 @@ Work out the minimum years required:
 
 Tier: min ≤ 1 → `good_fit`; min = 2 → `stretch`; not stated → `unclear`; min ≥ 3 → `too_senior`.
 
-Save the JD text to a temp file, then:
+Save the JD text to a temp file in the session scratchpad or `/tmp` (never the repo root; the job id doesn't exist yet), then:
 ```bash
 uv run job-agent add-job --site <site> --url <url> --company "<company>" --title "<title>" --location "<location>" --jd-file <tmp> --min-years <n> --tier <tier>
 ```
-(omit `--min-years` when not stated). If `created` is false, it's a duplicate: skip it.
+(omit `--min-years` when not stated). Delete the temp file afterwards; `add-job` copies it to `out/<id>/jd.md`. Any later scratch files for a job go in its folder, e.g. `out/<id>/jd.tmp.md`. If `created` is false, it's a duplicate: skip it.
 For `too_senior`: `uv run job-agent reject <id> --reason "requires N+ years"` and move on.
 
 ### 3. Tailor
@@ -97,7 +97,7 @@ Read the JSON:
 Repeat until `ok` is true. If `attempt` reaches 4 and it is still not ok: `uv run job-agent mark <id> needs_attention` and move on.
 
 ### 5. Answers
-Anticipate the site's screening questions (Naukri/LinkedIn: experience, CTC, notice period, relocation, skill-years; Internshala: "Why should you be hired?", availability). Write a JSON file:
+Anticipate the site's screening questions (Naukri/LinkedIn: experience, CTC, notice period, relocation, skill-years; Internshala: "Why should you be hired?", availability). Write `out/<id>/answers.draft.json`:
 ```json
 {"resume_upload": true, "answers": [
   {"question": "Notice period", "answer": "<exact answers.yaml value>", "source": "bank", "bank_key": "notice_period"},
@@ -107,7 +107,7 @@ Anticipate the site's screening questions (Naukri/LinkedIn: experience, CTC, not
 ```
 Set `"resume_upload": false` for Internshala postings that only send the Internshala profile resume.
 ```bash
-uv run job-agent set-answers <id> --file <tmp.json>
+uv run job-agent set-answers <id> --file out/<id>/answers.draft.json
 uv run job-agent mark <id> ready
 ```
 

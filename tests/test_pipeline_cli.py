@@ -184,3 +184,28 @@ def test_mark_approved_only_from_filled(capsys, home, tmp_path):
     _force_status(home, 1, "approved", "filled")
     code, out = _run(capsys, home, "mark", "1", "approved")
     assert code == 0 and out["job"]["status"] == "approved"
+
+
+def test_render_exception_is_reported_not_raised(capsys, home, tmp_path, resume_data, monkeypatch):
+    import job_agent.pipeline as pipeline
+
+    def boom(*a, **k):
+        raise RuntimeError("chromium missing")
+
+    monkeypatch.setattr(pipeline, "render_resume", boom)
+    _add_job(capsys, home, tmp_path)
+    write_yaml(home.job_dir(1) / "resume.yaml", resume_data)
+    with Store(home.db) as s:
+        report = run_render(home, s, 1)
+    assert report["ok"] is False
+    assert report["errors"] == ["render failed: RuntimeError: chromium missing"]
+    assert json.loads((home.job_dir(1) / "report.json").read_text())["errors"] == report["errors"]
+
+
+def test_ready_problems_treats_corrupt_report_as_not_ok(home):
+    with Store(home.db) as s:
+        s.add_job(site="naukri", url="https://naukri.com/1", company="A", title="B", tier="good_fit")
+    d = home.job_dir(1)
+    (d / "report.json").write_text("{not json", encoding="utf-8")
+    (d / "answers.json").write_text(json.dumps({"answers": []}), encoding="utf-8")
+    assert any("report" in p for p in ready_problems(home, 1))

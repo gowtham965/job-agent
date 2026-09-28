@@ -45,13 +45,17 @@ def run_render(paths: Paths, store: Store, job_id: int) -> dict:
         report["verify"] = violations
         report["lint"] = lint_resume(resume)
         if not report["verify"]:
-            layout = render_resume(profile, resume, job_dir)
-            report["layout"] = layout.to_dict()
-            ats = score_ats(profile, resume, job.title, jd, job_dir / "resume.pdf", vocabulary(profile))
-            report.update(matched=ats.matched, missing=ats.missing, match_pct=ats.keyword_pct, ats=ats.to_dict())
-            store.set_match(job_id, ats.keyword_pct)
-            store.set_ats(job_id, ats.score)
-            report["ok"] = layout.ok
+            try:
+                layout = render_resume(profile, resume, job_dir)
+                report["layout"] = layout.to_dict()
+                ats = score_ats(profile, resume, job.title, jd, job_dir / "resume.pdf", vocabulary(profile))
+                report.update(matched=ats.matched, missing=ats.missing, match_pct=ats.keyword_pct, ats=ats.to_dict())
+                store.set_match(job_id, ats.keyword_pct)
+                store.set_ats(job_id, ats.score)
+                report["ok"] = layout.ok
+            except Exception as e:  # e.g. Chromium missing or a corrupt PDF: report it, keep the JSON contract
+                report["ok"] = False
+                report["errors"].append(f"render failed: {type(e).__name__}: {e}")
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 
@@ -60,7 +64,11 @@ def ready_problems(paths: Paths, job_id: int) -> list[str]:
     job_dir = paths.job_dir(job_id)
     problems = []
     report_path = job_dir / "report.json"
-    if not report_path.exists() or not json.loads(report_path.read_text(encoding="utf-8")).get("ok"):
+    try:
+        report_ok = bool(json.loads(report_path.read_text(encoding="utf-8")).get("ok"))
+    except (OSError, ValueError, AttributeError):  # missing or corrupt report
+        report_ok = False
+    if not report_ok:
         problems.append("latest render report is missing or not ok; run `job-agent render` until ok")
     answers_path = job_dir / "answers.json"
     if not answers_path.exists():
