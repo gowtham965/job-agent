@@ -135,8 +135,8 @@ Limits (enforced by the CLI; do not try to get around them): 2 contacts per job,
    - No invented shared history, no flattery. Mention Presidency only for `alumni`.
    - Write the contact JSON to `out/<id>/contact.tmp.json` with `name`, `headline`, `profile_url` (the canonical `https://www.linkedin.com/in/<slug>/` URL), `relation` (`hiring_team` | `engineer` | `alumni` | `second_degree` | `other`), `why` (one line), the drafts, and `email`/`email_source` if found. Then run `uv run job-agent contact-add <id> --file out/<id>/contact.tmp.json`.
    - If it returns a limit error ("daily limit", "already has 2", "already suggested"), respect it: skip that person or job; on "daily limit", stop finding people for this run.
-7. Follow-ups: for each item in `contact-quota`'s `follow_ups_due`, read the contact (`uv run job-agent contacts --job <job_id>`) and draft one short, polite follow-up (2–3 sentences, restating the role and the ask). Write `{"follow_up": "..."}` to `out/<job_id>/followup.tmp.json` and run `uv run job-agent contact-followup <contact_id> --file out/<job_id>/followup.tmp.json`.
-8. Report: contacts added per job, `left_today`, follow-ups drafted, and any LinkedIn warnings. Tell the user to open the dashboard's **Referrals** tab. There they copy each note, send it themselves, and click **Sent**; later they click Replied, Referred or No response.
+7. Follow-ups: for each item in `contact-quota`'s `follow_ups_due` (use the item's `id` as the contact id), read the contact (`uv run job-agent contacts --job <job_id>`) and draft one short, polite follow-up (2–3 sentences, restating the role and the ask). Write `{"follow_up": "..."}` to `out/<job_id>/followup.tmp.json` and run `uv run job-agent contact-followup <id> --file out/<job_id>/followup.tmp.json`.
+8. Report: contacts added per job, `left_today` (a run with no quota left reports "follow-ups only"), follow-ups drafted, and any LinkedIn warnings. Tell the user to open the dashboard's **Referrals** tab. There they copy each note, send it themselves, and click **Sent**; later they click Replied, Referred or No response.
 
 ## `/job-hunt apply`: fill approved applications
 
