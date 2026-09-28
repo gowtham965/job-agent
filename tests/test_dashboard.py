@@ -141,3 +141,18 @@ def test_retailor_resets_render_attempts(client, home):
     assert not (d / "report.json").exists()
     assert json.loads((d / "report.prev.json").read_text(encoding="utf-8"))["attempt"] == 3
     assert _previous_attempt(d / "report.json") == 0
+
+
+def test_needs_attention_can_be_skipped_or_retailored_but_not_approved(client, home):
+    with Store(home.db) as s:
+        for n in (2, 3):
+            s.add_job(site="naukri", url=f"https://x.com/{n}", company=f"Co{n}", title="ML Engineer", tier="good_fit")
+            s.set_status(n, "needs_attention")
+    assert client.post("/api/jobs/2/skip", json={"reason": "layout never fit"}).status_code == 200
+    assert client.post("/api/jobs/3/retailor", json={"note": "drop the second project"}).status_code == 200
+    with Store(home.db) as s:
+        assert s.get(2).status == "skipped" and s.get(3).status == "found"
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'const actionable = ["ready", "needs_attention"].includes(job.status);' in html
+    assert 'const editable = job.status === "ready";' in html
+    assert re.search(r'\$\{editable \? `<button class="approve" id="approve">Approve</button>` : ""\}', html)

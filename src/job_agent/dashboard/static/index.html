@@ -104,6 +104,7 @@ async function show(id) {
   current = await api(`/api/jobs/${id}`);
   const { job, jd, report, answers, has_pdf } = current;
   const editable = job.status === "ready";
+  const actionable = ["ready", "needs_attention"].includes(job.status);
   const matched = report?.matched || [], missing = report?.missing || [];
   document.getElementById("detail").innerHTML = `
     <section>
@@ -123,15 +124,16 @@ async function show(id) {
     <section>
       <h2>Answers</h2>
       <div id="answers">${answersHtml(answers, editable)}</div>
-      ${editable ? `<div class="actions">
-        <button class="approve" id="approve">Approve</button>
+      ${actionable ? `<div class="actions">
+        ${editable ? `<button class="approve" id="approve">Approve</button>` : ""}
         <button id="skip">Skip</button>
         <button id="retailor">Re-tailor…</button>
-      </div>` : `<div class="meta">Status: ${esc(job.status)}${job.note ? " · note: " + esc(job.note) : ""}</div>`}
+      </div>` : ""}
+      ${editable ? "" : `<div class="meta">Status: ${esc(job.status)}${job.note ? " · note: " + esc(job.note) : ""}</div>`}
       <div id="msg"></div>
     </section>`;
-  if (editable) {
-    document.getElementById("approve").onclick = approve;
+  if (editable) document.getElementById("approve").onclick = approve;
+  if (actionable) {
     document.getElementById("skip").onclick = async () => {
       const reason = prompt("Why skip? (optional)") ?? "";
       await act(`/api/jobs/${job.id}/skip`, { reason });
