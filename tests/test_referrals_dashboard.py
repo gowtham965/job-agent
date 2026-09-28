@@ -67,3 +67,12 @@ def test_page_has_referrals_tab_and_escapes():
     assert "safeHref(c.profile_url)" in html and "safeHref(c.email_source)" in html
     for field in ("c.name", "c.headline", "c.why", "c.email"):
         assert f"esc({field})" in html
+
+
+def test_status_handler_saves_drafts_first_and_follow_up_readonly():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    start = html.index('querySelectorAll("[data-status]")')
+    handler = html[start:html.index("const an = document.getElementById", start)]
+    assert "saveDrafts(id)" in handler
+    assert handler.index("saveDrafts(id)") < handler.index("/status")
+    assert '|| field === "follow_up" ? "readonly"' in html

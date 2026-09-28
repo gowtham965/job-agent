@@ -214,8 +214,8 @@ async function loadReferralList() {
 function draftBox(c, field, label, rows) {
   const v = c[field];
   if (v == null) return "";
-  const ro = c.status !== "suggested" ? "readonly" : "";
-  const count = field === "connection_note" ? `<span class="meta" data-count="${c.id}">${v.length}/300</span>` : "";
+  const ro = c.status !== "suggested" || field === "follow_up" ? "readonly" : "";
+  const count = field === "connection_note" ? `<span class="meta" data-count="${c.id}">${[...v].length}/300</span>` : "";
   return `<div class="qa"><label>${label} ${count}<button class="copy" data-copy="${c.id}:${field}">Copy</button></label>
     <textarea rows="${rows}" data-c="${c.id}" data-f="${field}" ${ro}>${esc(v)}</textarea></div>`;
 }
@@ -247,7 +247,17 @@ function showReferrals(jobId) {
         </div>
       </div>`).join("")}
     <div id="msg"></div></section>`;
-  const fail = e => { document.getElementById("msg").textContent = e.message; };
+  const fail = e => {
+    let m = e.message;
+    try { const j = JSON.parse(m); if (j && j.detail != null) m = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch (_) {}
+    document.getElementById("msg").textContent = m;
+  };
+  const collectDrafts = id => {
+    const val = f => { const t = d.querySelector(`textarea[data-c="${id}"][data-f="${f}"]`); return t ? t.value : null; };
+    return { connection_note: val("connection_note"), message: val("message"),
+             email_subject: val("email_subject"), email_body: val("email_body") };
+  };
+  const saveDrafts = id => api(`/api/contacts/${id}/drafts`, { method: "PUT", body: JSON.stringify(collectDrafts(id)) });
   d.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => {
     const [id, f] = b.dataset.copy.split(":");
     const t = d.querySelector(`textarea[data-c="${id}"][data-f="${f}"]`);
@@ -255,22 +265,17 @@ function showReferrals(jobId) {
   });
   d.querySelectorAll('textarea[data-f="connection_note"]').forEach(t => t.oninput = () => {
     const el = d.querySelector(`[data-count="${t.dataset.c}"]`);
-    el.textContent = `${t.value.length}/300`;
-    el.classList.toggle("missing", t.value.length > 300);
+    const n = [...t.value].length;
+    el.textContent = `${n}/300`;
+    el.classList.toggle("missing", n > 300);
   });
   d.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
-    const id = b.dataset.save;
-    const val = f => { const t = d.querySelector(`textarea[data-c="${id}"][data-f="${f}"]`); return t ? t.value : null; };
-    try {
-      await api(`/api/contacts/${id}/drafts`, { method: "PUT", body: JSON.stringify({
-        connection_note: val("connection_note"), message: val("message"),
-        email_subject: val("email_subject"), email_body: val("email_body") }) });
-      await reloadReferrals(jobId);
-    } catch (e) { fail(e); }
+    try { await saveDrafts(b.dataset.save); await reloadReferrals(jobId); } catch (e) { fail(e); }
   });
   d.querySelectorAll("[data-status]").forEach(b => b.onclick = async () => {
     const [id, status] = b.dataset.status.split(":");
     try {
+      if (d.querySelector(`textarea[data-c="${id}"][data-f="connection_note"]:not([readonly])`)) await saveDrafts(id);
       await api(`/api/contacts/${id}/status`, { method: "POST", body: JSON.stringify({ status }) });
       await reloadReferrals(jobId);
     } catch (e) { fail(e); }
