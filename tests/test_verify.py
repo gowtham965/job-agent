@@ -1,7 +1,7 @@
 from job_agent.profile import Profile
 from job_agent.resume import Resume
 from job_agent.terms import aliases, contains_term
-from job_agent.verify import numbers_in, verify
+from job_agent.verify import numbers_in, verify, profile_text
 
 
 def _verify(profile, resume_data):
@@ -101,27 +101,43 @@ def test_aliases_split_parenthetical():
 
 
 def test_multiword_tech_term_not_wrapped_in_yaml_dump(profile_data, resume_data):
-    """Regression: multi-word tech terms split across YAML lines falsely reject resumes.
+    """Regression: multi-word tech terms must survive YAML serialization unfolded.
 
-    Without width=float("inf"), yaml.safe_dump wraps lines at 80 chars default,
-    which can split terms like "GitHub Actions" or "Power BI" across line breaks
-    when they appear in long profile text. This breaks regex matching since the
-    text becomes "GitHub\n  Actions" instead of "GitHub Actions".
-    The fix: pass width=float("inf") to profile_text() to prevent wrapping.
+    Without width=float("inf"), yaml.safe_dump folds any plain scalar >80 chars
+    across multiple lines, which can split multi-word terms. The term detection
+    regex requires the phrase to remain intact on a single line.
+
+    This test verifies:
+    1. A long profile bullet with "GitHub Actions" and "Power BI" survives
+       unfolded in profile_text() output
+    2. The verify() function correctly grounds a resume mention of these terms
     """
-    # Manually add a long tech mention to force YAML wrapping without affecting number validation
-    profile_data["projects"][0]["bullets"][0]["text"] = (
-        "Built and deployed sophisticated search system with 8,159 chunks, "
-        "integrating with Power BI and GitHub Actions for dashboard and CI/CD."
+    # Build a long bullet with many short words to force YAML folding >80 chars
+    long_bullet_text = (
+        " ".join(["word"] * 30) +
+        " with GitHub Actions and Power BI " +
+        " ".join(["word"] * 30)
     )
+    profile_data["projects"][0]["bullets"].append({
+        "text": long_bullet_text,
+        "metrics_present": False
+    })
 
-    # Resume mentions both Power BI and GitHub Actions, grounded by profile mention
-    resume_data["projects"][0]["bullets"][0]["text"] = (
-        "Created retrieval system over 8,159 indexed chunks; "
-        "built Power BI dashboard and GitHub Actions for analytics."
-    )
-
-    # Should pass: Power BI and GitHub Actions appear in both profile and resume
     profile = Profile.model_validate(profile_data)
+
+    # Assertion 1: The exact bullet text must survive unfolded in profile_text
+    # (YAML folds any >80-char plain scalar by default; with width=inf, it stays on one line)
+    ptext = profile_text(profile)
+    assert long_bullet_text in ptext, (
+        "Bullet text was folded/wrapped in YAML dump, breaking multi-word term matching. "
+        "Verify that profile_text() uses width=float('inf')."
+    )
+
+    # Assertion 2: Resume mention of GitHub Actions is grounded and passes verify
+    resume_data["projects"][0]["bullets"].append({
+        "text": "Deployed using GitHub Actions for CI/CD workflows.",
+        "source": "projects[0].bullets[2]"
+    })
     resume = Resume.model_validate(resume_data)
-    assert verify(profile, resume).ok
+    result = verify(profile, resume)
+    assert result.ok, f"Verification failed: {result.violations}"
