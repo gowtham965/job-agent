@@ -1,0 +1,80 @@
+tech_terms:
+  - AWS
+  - Azure
+  - GCP
+  - Google Cloud
+  - Kubernetes
+  - Docker
+  - TensorFlow
+  - PyTorch
+  - Keras
+  - scikit-learn
+  - Pandas
+  - NumPy
+  - Spark
+  - PySpark
+  - Hadoop
+  - Kafka
+  - Airflow
+  - MLflow
+  - Kubeflow
+  - LangChain
+  - LangGraph
+  - LlamaIndex
+  - CrewAI
+  - AutoGen
+  - Hugging Face
+  - Transformers
+  - OpenAI
+  - vLLM
+  - Ollama
+  - FAISS
+  - Pinecone
+  - Weaviate
+  - Qdrant
+  - Milvus
+  - ChromaDB
+  - pgvector
+  - Elasticsearch
+  - OpenSearch
+  - Redis
+  - PostgreSQL
+  - MySQL
+  - MongoDB
+  - Snowflake
+  - BigQuery
+  - Databricks
+  - FastAPI
+  - Flask
+  - Django
+  - React
+  - Node.js
+  - TypeScript
+  - JavaScript
+  - Java
+  - Rust
+  - C++
+  - Scala
+  - Terraform
+  - Jenkins
+  - GitHub Actions
+  - Tableau
+  - Power BI
+  - OpenCV
+  - YOLO
+  - LoRA
+  - QLoRA
+  - RLHF
+  - SageMaker
+  - Vertex AI
+  - Bedrock
+  - Streamlit
+  - Gradio
+  - GraphQL
+  - gRPC
+  - Celery
+  - RabbitMQ
+  - Linux
+  - SQL
+  - NLP
+  - Computer Vision
