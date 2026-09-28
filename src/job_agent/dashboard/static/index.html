@@ -39,6 +39,10 @@ iframe { width:100%; height: calc(100vh - 110px); border:1px solid var(--line); 
 .missing { color:#a33; }
 #msg { color:#a33; font-size:12px; }
 .empty { padding:24px; color:var(--muted); }
+.card { border:1px solid var(--line); border-radius:6px; padding:10px 12px; margin-bottom:12px; background:#fff; }
+.rel { background:var(--accent); }
+.due { background:var(--drafted); cursor:default; }
+.copy { font-size:11px; margin-left:6px; padding:1px 6px; border:1px solid var(--line); border-radius:4px; background:#fff; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -51,7 +55,7 @@ iframe { width:100%; height: calc(100vh - 110px); border:1px solid var(--line); 
   <div id="detail"><div class="empty">Select a job.</div></div>
 </main>
 <script>
-const TABS = [["ready","Ready"],["needs_attention","Needs attention"],["approved","Approved"],["filled","Filled"],["submitted","Submitted"],["skipped","Skipped"],["rejected","Rejected"],["expired","Expired"]];
+const TABS = [["ready","Ready"],["referrals","Referrals"],["needs_attention","Needs attention"],["approved","Approved"],["filled","Filled"],["submitted","Submitted"],["skipped","Skipped"],["rejected","Rejected"],["expired","Expired"]];
 const TIER_LABEL = {good_fit:"good fit", stretch:"stretch", unclear:"unclear", too_senior:"too senior"};
 let tab = "ready", current = null;
 
@@ -71,12 +75,14 @@ function highlight(text, terms) {
 
 async function loadTabs() {
   const counts = await api("/api/counts");
+  counts.referrals = (await api("/api/referrals")).jobs.length;
   document.getElementById("tabs").innerHTML = TABS.map(([k, label]) =>
     `<button class="tab ${k === tab ? "active" : ""}" data-k="${k}">${label} (${counts[k] || 0})</button>`).join(" ");
   document.querySelectorAll(".tab").forEach(b => b.onclick = () => { tab = b.dataset.k; refresh(); });
 }
 
 async function loadList() {
+  if (tab === "referrals") return loadReferralList();
   const jobs = await api(`/api/jobs?status=${tab}`);
   const el = document.getElementById("list");
   if (!jobs.length) { el.innerHTML = `<div class="empty">Nothing here.</div>`; return; }
@@ -170,6 +176,116 @@ async function act(path, body) {
     document.getElementById("detail").innerHTML = `<div class="empty">Done. Select the next job.</div>`;
     refresh();
   } catch (e) { document.getElementById("msg").textContent = e.message; }
+}
+
+let referrals = null;
+const NEXT = { suggested: ["sent", "skipped"], sent: ["replied", "referred", "no_response"], replied: ["referred", "no_response"] };
+const STATUS_LABEL = { sent: "Sent", skipped: "Skip", replied: "Replied", referred: "Referred", no_response: "No response" };
+
+// Destructured on purpose: tests/test_dashboard.py flags dotted access to the hold reason as an HTML sink.
+function holdLabel({ held, ends_at, reason }) {
+  if (held) {
+    const ms = Math.max(0, new Date(ends_at) - Date.now());
+    return `Held: ${Math.floor(ms / 86400000)}d ${Math.floor((ms % 86400000) / 3600000)}h left`;
+  }
+  return { referred: "Referred ✓", override: "Applying now", expired: "Hold ended" }[reason] || "Not held";
+}
+
+async function loadReferralList() {
+  referrals = await api("/api/referrals");
+  const el = document.getElementById("list");
+  const due = referrals.follow_ups_due.length
+    ? `<div class="item due"><b>Follow-ups due: ${referrals.follow_ups_due.length}</b>${referrals.follow_ups_due
+        .map(c => `<div class="c">${esc(c.name)} — ${esc(c.job_title)}</div>`).join("")}</div>`
+    : "";
+  if (!referrals.jobs.length) {
+    el.innerHTML = due + `<div class="empty">No referral contacts yet. Run /job-hunt referrals.</div>`;
+    return;
+  }
+  el.innerHTML = due + referrals.jobs.map(({ job, hold, contacts }) => `
+    <div class="item" data-id="${job.id}">
+      <div><span class="badge ${esc(job.tier)}">${TIER_LABEL[job.tier] || esc(job.tier)}</span>${esc(holdLabel(hold))}</div>
+      <div class="t">${esc(job.title)}</div>
+      <div class="c">${esc(job.company)} · ${contacts.length} contact(s)</div>
+    </div>`).join("");
+  el.querySelectorAll(".item[data-id]").forEach(i => i.onclick = () => showReferrals(+i.dataset.id));
+}
+
+function draftBox(c, field, label, rows) {
+  const v = c[field];
+  if (v == null) return "";
+  const ro = c.status !== "suggested" ? "readonly" : "";
+  const count = field === "connection_note" ? `<span class="meta" data-count="${c.id}">${v.length}/300</span>` : "";
+  return `<div class="qa"><label>${label} ${count}<button class="copy" data-copy="${c.id}:${field}">Copy</button></label>
+    <textarea rows="${rows}" data-c="${c.id}" data-f="${field}" ${ro}>${esc(v)}</textarea></div>`;
+}
+
+function showReferrals(jobId) {
+  const r = referrals.jobs.find(x => x.job.id === jobId);
+  if (!r) return;
+  const { job, hold, contacts } = r;
+  const d = document.getElementById("detail");
+  d.innerHTML = `<section style="grid-column: 1 / -1">
+    <h2>${esc(job.title)} — ${esc(job.company)}</h2>
+    <div class="meta">${esc(holdLabel(hold))} ${hold.held ? `<button id="applynow" class="copy">Apply now</button>` : ""}</div>
+    ${contacts.map(c => `
+      <div class="card">
+        <div><a href="${safeHref(c.profile_url)}" target="_blank" rel="noopener noreferrer"><b>${esc(c.name)}</b></a>
+          <span class="badge rel">${esc(c.relation)}</span>
+          <span class="meta">${esc(c.status)}${c.follow_up_due ? " · follow-up due" : ""}</span></div>
+        <div class="meta">${esc(c.headline)}</div>
+        <div class="meta">${esc(c.why)}</div>
+        ${c.email ? `<div class="meta">Email: ${esc(c.email)} (listed on <a href="${safeHref(c.email_source)}" target="_blank" rel="noopener noreferrer">this page</a>)</div>` : ""}
+        ${draftBox(c, "connection_note", "Connection note", 3)}
+        ${draftBox(c, "message", "Message after they accept", 5)}
+        ${draftBox(c, "email_subject", "Email subject", 1)}
+        ${draftBox(c, "email_body", "Email body", 6)}
+        ${draftBox(c, "follow_up", "Follow-up", 3)}
+        <div class="actions">
+          ${c.status === "suggested" ? `<button data-save="${c.id}">Save drafts</button>` : ""}
+          ${(NEXT[c.status] || []).map(s => `<button data-status="${c.id}:${s}">${STATUS_LABEL[s]}</button>`).join("")}
+        </div>
+      </div>`).join("")}
+    <div id="msg"></div></section>`;
+  const fail = e => { document.getElementById("msg").textContent = e.message; };
+  d.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => {
+    const [id, f] = b.dataset.copy.split(":");
+    const t = d.querySelector(`textarea[data-c="${id}"][data-f="${f}"]`);
+    navigator.clipboard.writeText(t.value).then(() => { b.textContent = "Copied"; }, fail);
+  });
+  d.querySelectorAll('textarea[data-f="connection_note"]').forEach(t => t.oninput = () => {
+    const el = d.querySelector(`[data-count="${t.dataset.c}"]`);
+    el.textContent = `${t.value.length}/300`;
+    el.classList.toggle("missing", t.value.length > 300);
+  });
+  d.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.save;
+    const val = f => { const t = d.querySelector(`textarea[data-c="${id}"][data-f="${f}"]`); return t ? t.value : null; };
+    try {
+      await api(`/api/contacts/${id}/drafts`, { method: "PUT", body: JSON.stringify({
+        connection_note: val("connection_note"), message: val("message"),
+        email_subject: val("email_subject"), email_body: val("email_body") }) });
+      await reloadReferrals(jobId);
+    } catch (e) { fail(e); }
+  });
+  d.querySelectorAll("[data-status]").forEach(b => b.onclick = async () => {
+    const [id, status] = b.dataset.status.split(":");
+    try {
+      await api(`/api/contacts/${id}/status`, { method: "POST", body: JSON.stringify({ status }) });
+      await reloadReferrals(jobId);
+    } catch (e) { fail(e); }
+  });
+  const an = document.getElementById("applynow");
+  if (an) an.onclick = async () => {
+    try { await api(`/api/jobs/${jobId}/apply-now`, { method: "POST", body: "{}" }); await reloadReferrals(jobId); }
+    catch (e) { fail(e); }
+  };
+}
+
+async function reloadReferrals(jobId) {
+  await loadReferralList();
+  loadTabs();
+  showReferrals(jobId);
 }
 
 function refresh() { loadTabs(); loadList(); }

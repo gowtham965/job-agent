@@ -1,0 +1,69 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from job_agent.dashboard.app import STATIC, create_app
+from job_agent.referrals import ContactIn
+from job_agent.store import Store
+
+CONTACT = dict(name="Priya S", headline="ML Engineer at Acme", profile_url="https://www.linkedin.com/in/priya-s/",
+               relation="alumni", why="Presidency '23", connection_note="Hi Priya, could you refer me?",
+               message="Thanks for connecting!")
+
+
+@pytest.fixture
+def client(home):
+    with Store(home.db) as s:
+        s.add_job(site="linkedin", url="https://x.com/1", company="Acme", title="AI Engineer", tier="good_fit")
+        s.set_status(1, "ready")
+        s.add_contact(1, ContactIn(**CONTACT))
+    return TestClient(create_app(home, allow_test_host=True), headers={"X-Job-Agent": "1"})
+
+
+def test_referrals_listing(client):
+    data = client.get("/api/referrals").json()
+    job = data["jobs"][0]
+    assert job["job"]["id"] == 1 and job["hold"]["reason"] == "no_outreach"
+    assert job["contacts"][0]["name"] == "Priya S" and job["contacts"][0]["follow_up_due"] is False
+    assert data["follow_ups_due"] == []
+
+
+def test_edit_drafts_then_frozen_after_sent(client):
+    r = client.put("/api/contacts/1/drafts", json={"connection_note": "Edited note", "message": "Edited message"})
+    assert r.status_code == 200 and r.json()["connection_note"] == "Edited note"
+    assert client.post("/api/contacts/1/status", json={"status": "sent"}).status_code == 200
+    r = client.put("/api/contacts/1/drafts", json={"connection_note": "Again", "message": "x"})
+    assert r.status_code == 409
+    assert client.get("/api/referrals").json()["jobs"][0]["hold"]["held"] is True
+
+
+def test_long_note_rejected(client):
+    r = client.put("/api/contacts/1/drafts", json={"connection_note": "x" * 301, "message": "m"})
+    assert r.status_code == 422
+
+
+def test_invalid_transition_and_unknown_contact(client):
+    assert client.post("/api/contacts/1/status", json={"status": "referred"}).status_code == 409
+    assert client.post("/api/contacts/9/status", json={"status": "sent"}).status_code == 404
+    assert client.put("/api/contacts/9/drafts", json={"connection_note": "n", "message": "m"}).status_code == 404
+
+
+def test_apply_now_releases_hold(client):
+    client.post("/api/contacts/1/status", json={"status": "sent"})
+    r = client.post("/api/jobs/1/apply-now")
+    assert r.status_code == 200 and r.json()["hold_override"] == 1
+    assert client.get("/api/referrals").json()["jobs"][0]["hold"]["reason"] == "override"
+    assert client.post("/api/jobs/42/apply-now").status_code == 404
+
+
+def test_referral_writes_need_header(home, client):
+    bare = TestClient(create_app(home, allow_test_host=True))
+    assert bare.post("/api/contacts/1/status", json={"status": "sent"}).status_code == 403
+    assert bare.post("/api/jobs/1/apply-now").status_code == 403
+
+
+def test_page_has_referrals_tab_and_escapes():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert '["referrals","Referrals"]' in html
+    assert "safeHref(c.profile_url)" in html and "safeHref(c.email_source)" in html
+    for field in ("c.name", "c.headline", "c.why", "c.email"):
+        assert f"esc({field})" in html

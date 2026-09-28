@@ -1,5 +1,6 @@
 import json
 from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -8,7 +9,8 @@ from pydantic import BaseModel
 
 from job_agent.answers import JobAnswers, check_against_bank, load_bank, load_job_answers, save_job_answers
 from job_agent.config import DASHBOARD_PORT, Paths
-from job_agent.store import InvalidTransition, JobNotFound, Store
+from job_agent.referrals import Drafts, follow_up_due
+from job_agent.store import ContactNotFound, InvalidTransition, JobNotFound, Store
 
 STATIC = Path(__file__).parent / "static"
 
@@ -19,6 +21,10 @@ class SkipIn(BaseModel):
 
 class RetailorIn(BaseModel):
     note: str
+
+
+class StatusIn(BaseModel):
+    status: str
 
 
 def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool = False) -> FastAPI:
@@ -50,6 +56,12 @@ def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool =
                 return asdict(s.set_status(job_id, status, **kw))
             except InvalidTransition as e:
                 raise HTTPException(409, str(e))
+
+    def _contact(store: Store, contact_id: int):
+        try:
+            return store.get_contact(contact_id)
+        except ContactNotFound:
+            raise HTTPException(404, f"contact {contact_id} not found")
 
     @app.get("/", response_class=HTMLResponse)
     def index():
@@ -113,5 +125,50 @@ def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool =
         if report.exists():  # the next render starts again at attempt 1
             report.replace(report.with_name("report.prev.json"))
         return job
+
+    @app.get("/api/referrals")
+    def referrals():
+        now = datetime.now(timezone.utc)
+        with Store(paths.db) as s:
+            by_job: dict[int, list] = {}
+            for c in s.list_contacts():
+                by_job.setdefault(c.job_id, []).append(c)
+            jobs = [
+                {
+                    "job": asdict(s.get(job_id)),
+                    "hold": asdict(s.hold(job_id, now=now)),
+                    "contacts": [{**asdict(c), "follow_up_due": follow_up_due(c.status, c.sent_at, bool(c.followed_up), now)}
+                                 for c in cs],
+                }
+                for job_id, cs in by_job.items()
+            ]
+            due = [{**d, "job_title": s.get(d["job_id"]).title} for d in s.contact_quota(now=now)["follow_ups_due"]]
+        return {"jobs": jobs, "follow_ups_due": due}
+
+    @app.put("/api/contacts/{contact_id}/drafts")
+    def put_drafts(contact_id: int, body: Drafts):
+        with Store(paths.db) as s:
+            _contact(s, contact_id)
+            try:
+                return asdict(s.update_contact_drafts(contact_id, body))
+            except InvalidTransition as e:
+                raise HTTPException(409, str(e))
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+
+    @app.post("/api/contacts/{contact_id}/status")
+    def post_contact_status(contact_id: int, body: StatusIn):
+        with Store(paths.db) as s:
+            _contact(s, contact_id)
+            try:
+                return asdict(s.set_contact_status(contact_id, body.status))
+            except InvalidTransition as e:
+                raise HTTPException(409, str(e))
+
+    @app.post("/api/jobs/{job_id}/apply-now")
+    def apply_now(job_id: int):
+        with Store(paths.db) as s:
+            _job(s, job_id)
+            return asdict(s.set_hold_override(job_id))
 
     return app
