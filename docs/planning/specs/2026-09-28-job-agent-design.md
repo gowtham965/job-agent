@@ -187,6 +187,22 @@ width. It also reports:
 
 The thresholds live in config so they can be tuned.
 
+## 6a. ATS score
+
+After each render, `ats.py` extracts the PDF's text (what an ATS parses) and
+scores it from 0 to 100:
+- keyword coverage of the JD's tech/skill terms (60%)
+- whether the summary matches the job title's words (15%)
+- parseability: name, email and phone readable, and section headings on their
+  own lines and in order (15%)
+- share of bullets with numbers, full marks at ≥ 50% (10%)
+
+The report also lists `addable` terms: missing JD keywords that are in
+`profile.yaml`, which Claude can add truthfully. A score below 75 is flagged in
+the dashboard but does not block a job, since raising it further would mean
+claiming skills the user does not have. The dashboard sorts each tier by ATS
+score.
+
 ## 7. Safety and account protection
 
 - Never click the final Submit. Never create accounts or type passwords.
