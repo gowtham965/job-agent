@@ -147,3 +147,40 @@ def test_render_blocks_jd_sourced_invented_term(capsys, home, tmp_path, resume_d
     assert any("'Zomato' comes from the job description" in v for v in report["verify"])
     assert report["layout"] is None
     assert not (home.job_dir(1) / "resume.pdf").exists()
+
+
+def _force_status(home, job_id, *path):
+    with Store(home.db) as s:
+        for status in path:
+            s.set_status(job_id, status)
+
+
+def test_render_refused_on_approved_job(capsys, home, tmp_path, resume_data):
+    _add_job(capsys, home, tmp_path)
+    write_yaml(home.job_dir(1) / "resume.yaml", resume_data)
+    _force_status(home, 1, "ready", "approved")
+    code, out = _run(capsys, home, "render", "1")
+    assert code == 1 and out == {"ok": False, "errors": ["job 1 is approved; artifacts are frozen"]}
+    assert not (home.job_dir(1) / "report.json").exists()
+
+
+def test_set_answers_refused_on_submitted_job(capsys, home, tmp_path):
+    _add_job(capsys, home, tmp_path)
+    _force_status(home, 1, "ready", "approved", "filled", "submitted")
+    f = tmp_path / "a.json"
+    f.write_text(json.dumps({"answers": []}), encoding="utf-8")
+    code, out = _run(capsys, home, "set-answers", "1", "--file", str(f))
+    assert code == 1 and out == {"ok": False, "errors": ["job 1 is submitted; artifacts are frozen"]}
+    assert not (home.job_dir(1) / "answers.json").exists()
+
+
+def test_mark_approved_only_from_filled(capsys, home, tmp_path):
+    _add_job(capsys, home, tmp_path)
+    _force_status(home, 1, "ready")
+    code, out = _run(capsys, home, "mark", "1", "approved")
+    assert code == 1 and out["ok"] is False
+    with Store(home.db) as s:
+        assert s.get(1).status == "ready"
+    _force_status(home, 1, "approved", "filled")
+    code, out = _run(capsys, home, "mark", "1", "approved")
+    assert code == 0 and out["job"]["status"] == "approved"

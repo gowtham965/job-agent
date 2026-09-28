@@ -31,13 +31,27 @@ def cmd_reject(args, paths, store):
     return 0
 
 
+EDITABLE = ("found", "needs_attention", "ready")
+
+
+def _frozen(store, job_id) -> bool:
+    status = store.get(job_id).status
+    if status in EDITABLE:
+        return False
+    _print({"ok": False, "errors": [f"job {job_id} is {status}; artifacts are frozen"]})
+    return True
+
+
 def cmd_render(args, paths, store):
+    if _frozen(store, args.id):
+        return 1
     _print(run_render(paths, store, args.id))
     return 0
 
 
 def cmd_set_answers(args, paths, store):
-    store.get(args.id)
+    if _frozen(store, args.id):
+        return 1
     try:
         ja = JobAnswers.model_validate_json(Path(args.file).read_text(encoding="utf-8"))
     except ValidationError as e:
@@ -51,6 +65,11 @@ def cmd_set_answers(args, paths, store):
 
 
 def cmd_mark(args, paths, store):
+    if args.status == "approved" and store.get(args.id).status != "filled":
+        # approval is the user's decision in the dashboard; the CLI only returns a declined `filled` job
+        _print({"ok": False, "errors": [f"job {args.id}: only the user approves jobs (via the dashboard); "
+                                        "`mark approved` is allowed only from filled"]})
+        return 1
     if args.status == "ready":
         problems = ready_problems(paths, args.id)
         if problems:
