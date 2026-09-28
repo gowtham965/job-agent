@@ -101,7 +101,8 @@ def cmd_next_approved(args, paths, store):
             continue
         d = paths.job_dir(job.id)
         answers = load_job_answers(d / "answers.json").model_dump() if (d / "answers.json").exists() else None
-        ready.append({**asdict(job), "resume_pdf": str((d / "resume.pdf").resolve()), "answers": answers})
+        ready.append({**asdict(job), "resume_pdf": str((d / "resume.pdf").resolve()),
+                      "answers": answers, "hold_reason": hold.reason})
     _print({"ready_to_fill": ready, "held": held})
     return 0
 

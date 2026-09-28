@@ -140,7 +140,7 @@ Limits (enforced by the CLI; do not try to get around them): 2 contacts per job,
 
 ## `/job-hunt apply`: fill approved applications
 
-1. `uv run job-agent next-approved` → `{"ready_to_fill": [...], "held": [...]}`. Fill only `ready_to_fill` jobs (each has `url`, `resume_pdf` and `answers`). For each `held` job, tell the user "<title> at <company> is waiting on referrals until <hold_ends_at>". They can click **Apply now** in the dashboard's Referrals tab to skip the wait.
+1. `uv run job-agent next-approved` → `{"ready_to_fill": [...], "held": [...]}`. Fill only `ready_to_fill` jobs (each has `url`, `resume_pdf`, `answers` and `hold_reason`). For a `ready_to_fill` job whose `hold_reason` is `expired`, first tell the user "<title> at <company>: the 3-day referral wait ended with no referral — filling it now." For each `held` job, tell the user "<title> at <company> is waiting on referrals until <hold_ends_at>". They can click **Apply now** in the dashboard's Referrals tab to skip the wait.
 2. For each job, one at a time:
    - Open `url`. If the posting is gone: `uv run job-agent mark <id> expired`.
    - Check the requirements on the posting page against what was recorded (`min_years`, tier). If they differ (e.g. more years now required), stop and tell the user before doing anything else.

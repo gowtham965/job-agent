@@ -116,3 +116,15 @@ def test_followup_rejects_non_string_and_strips(capsys, home, tmp_path):
     f.write_text(json.dumps({"follow_up": "  hi  "}), encoding="utf-8")
     code, out = _run(capsys, home, "contact-followup", "1", "--file", str(f))
     assert code == 0 and out["contact"]["follow_up"] == "hi"
+
+
+def test_next_approved_reports_expired_hold_reason(capsys, home, tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    job = _ready_job(home, 1, approve=True)
+    _run(capsys, home, "contact-add", str(job), "--file", _contact_file(tmp_path))
+    with Store(home.db) as s:
+        s.set_contact_status(1, "sent", now=datetime.now(timezone.utc) - timedelta(days=4))
+    code, out = _run(capsys, home, "next-approved")
+    assert code == 0 and out["held"] == []
+    assert out["ready_to_fill"][0]["id"] == job and out["ready_to_fill"][0]["hold_reason"] == "expired"
