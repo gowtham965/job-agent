@@ -1,9 +1,24 @@
+from __future__ import annotations
+
 import re
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
+
+from job_agent.referrals import (
+    CONTACT_TRANSITIONS,
+    DEDUPE_DAYS,
+    ELIGIBLE_JOB_STATUSES,
+    MAX_PER_DAY,
+    MAX_PER_JOB,
+    ContactIn,
+    Drafts,
+    HoldState,
+    compute_hold,
+    follow_up_due,
+)
 
 SITES = ("linkedin", "naukri", "wellfound", "internshala", "other")
 TIERS = ("good_fit", "stretch", "unclear", "too_senior")
@@ -37,16 +52,45 @@ CREATE TABLE IF NOT EXISTS jobs (
     status TEXT NOT NULL DEFAULT 'found',
     reason TEXT,
     note TEXT,
+    hold_override INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_dedupe ON jobs(dedupe_key);
+CREATE TABLE IF NOT EXISTS contacts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER NOT NULL REFERENCES jobs(id),
+    name TEXT NOT NULL,
+    headline TEXT,
+    profile_url TEXT NOT NULL,
+    profile_key TEXT NOT NULL,
+    relation TEXT NOT NULL,
+    why TEXT NOT NULL,
+    email TEXT,
+    email_source TEXT,
+    connection_note TEXT NOT NULL,
+    message TEXT NOT NULL,
+    email_subject TEXT,
+    email_body TEXT,
+    follow_up TEXT,
+    status TEXT NOT NULL DEFAULT 'suggested',
+    followed_up INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_contacts_job ON contacts(job_id);
+CREATE INDEX IF NOT EXISTS idx_contacts_profile ON contacts(profile_key);
 """
 
 _TIER_RANK = "CASE tier WHEN 'good_fit' THEN 0 WHEN 'stretch' THEN 1 WHEN 'unclear' THEN 2 ELSE 3 END"
 
 
 class JobNotFound(Exception):
+    pass
+
+
+class ContactNotFound(Exception):
     pass
 
 
@@ -71,9 +115,42 @@ class Job:
     note: str | None
     created_at: str
     updated_at: str
+    hold_override: int
 
 
-_JOB_COLUMNS = "id, site, url, company, title, location, min_years, tier, match_pct, ats_score, status, reason, note, created_at, updated_at"
+_JOB_COLUMNS = "id, site, url, company, title, location, min_years, tier, match_pct, ats_score, status, reason, note, created_at, updated_at, hold_override"
+
+
+@dataclass
+class Contact:
+    id: int
+    job_id: int
+    name: str
+    headline: str | None
+    profile_url: str
+    relation: str
+    why: str
+    email: str | None
+    email_source: str | None
+    connection_note: str
+    message: str
+    email_subject: str | None
+    email_body: str | None
+    follow_up: str | None
+    status: str
+    followed_up: int
+    created_at: str
+    updated_at: str
+    sent_at: str | None
+
+
+_CONTACT_COLUMNS = ("id, job_id, name, headline, profile_url, relation, why, email, email_source, connection_note, "
+                    "message, email_subject, email_body, follow_up, status, followed_up, created_at, updated_at, sent_at")
+
+
+def _stamp(now: datetime | None) -> tuple[datetime, str]:
+    now = now or datetime.now(timezone.utc)
+    return now, now.astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
 def normalize_url(url: str) -> str:
@@ -98,6 +175,9 @@ class Store:
         if "ats_score" not in cols:
             with self.conn:
                 self.conn.execute("ALTER TABLE jobs ADD COLUMN ats_score INTEGER")
+        if "hold_override" not in cols:
+            with self.conn:
+                self.conn.execute("ALTER TABLE jobs ADD COLUMN hold_override INTEGER NOT NULL DEFAULT 0")
 
     def __enter__(self) -> "Store":
         return self
@@ -171,3 +251,112 @@ class Store:
     def counts(self) -> dict[str, int]:
         rows = self.conn.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status").fetchall()
         return {r["status"]: r["n"] for r in rows}
+
+    # --- referral contacts -------------------------------------------------
+
+    def add_contact(self, job_id: int, contact: ContactIn, *, now: datetime | None = None) -> int:
+        now, stamp = _stamp(now)
+        job = self.get(job_id)
+        if job.status not in ELIGIBLE_JOB_STATUSES:
+            raise ValueError(f"job {job_id} is {job.status}; contacts can only be added to ready or approved jobs")
+        existing = self.conn.execute("SELECT COUNT(*) FROM contacts WHERE job_id = ?", (job_id,)).fetchone()[0]
+        if existing >= MAX_PER_JOB:
+            raise ValueError(f"job {job_id} already has {MAX_PER_JOB} contacts")
+        if self.contact_quota(now=now)["left_today"] <= 0:
+            raise ValueError(f"daily limit reached: {MAX_PER_DAY} new contacts already suggested today")
+        key = normalize_url(contact.profile_url)
+        cutoff = _stamp(now - timedelta(days=DEDUPE_DAYS))[1]
+        dup = self.conn.execute(
+            "SELECT id, created_at FROM contacts WHERE profile_key = ? AND created_at >= ? ORDER BY id LIMIT 1",
+            (key, cutoff),
+        ).fetchone()
+        if dup:
+            raise ValueError(f"{contact.name} was already suggested on {dup['created_at'][:10]} "
+                             f"(contact {dup['id']}); not again within {DEDUPE_DAYS} days")
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO contacts (job_id, name, headline, profile_url, profile_key, relation, why, email,"
+                " email_source, connection_note, message, email_subject, email_body, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (job_id, contact.name, contact.headline, contact.profile_url, key, contact.relation, contact.why,
+                 contact.email, contact.email_source, contact.connection_note, contact.message,
+                 contact.email_subject, contact.email_body, stamp, stamp),
+            )
+        return cur.lastrowid
+
+    def get_contact(self, contact_id: int) -> Contact:
+        row = self.conn.execute(f"SELECT {_CONTACT_COLUMNS} FROM contacts WHERE id = ?", (contact_id,)).fetchone()
+        if row is None:
+            raise ContactNotFound(contact_id)
+        return Contact(**dict(row))
+
+    def list_contacts(self, job_id: int | None = None) -> list[Contact]:
+        where, params = ("WHERE job_id = ?", (job_id,)) if job_id is not None else ("", ())
+        rows = self.conn.execute(f"SELECT {_CONTACT_COLUMNS} FROM contacts {where} ORDER BY job_id, id", params).fetchall()
+        return [Contact(**dict(r)) for r in rows]
+
+    def set_contact_status(self, contact_id: int, status: str, *, now: datetime | None = None) -> Contact:
+        _, stamp = _stamp(now)
+        c = self.get_contact(contact_id)
+        if status not in CONTACT_TRANSITIONS.get(c.status, set()):
+            raise InvalidTransition(f"contact {contact_id}: cannot go from '{c.status}' to '{status}'")
+        with self.conn:
+            self.conn.execute(
+                "UPDATE contacts SET status = ?, sent_at = CASE WHEN ? = 'sent' THEN ? ELSE sent_at END,"
+                " updated_at = ? WHERE id = ?",
+                (status, status, stamp, stamp, contact_id),
+            )
+        return self.get_contact(contact_id)
+
+    def update_contact_drafts(self, contact_id: int, drafts: Drafts, *, now: datetime | None = None) -> Contact:
+        _, stamp = _stamp(now)
+        c = self.get_contact(contact_id)
+        if c.status != "suggested":
+            raise InvalidTransition(f"contact {contact_id} is {c.status}; drafts are frozen once sent")
+        if c.email and not (drafts.email_subject and drafts.email_body):
+            raise ValueError("this contact has an email; email_subject and email_body are required")
+        if not c.email and (drafts.email_subject or drafts.email_body):
+            raise ValueError("this contact has no email; leave email_subject and email_body empty")
+        with self.conn:
+            self.conn.execute(
+                "UPDATE contacts SET connection_note = ?, message = ?, email_subject = ?, email_body = ?,"
+                " updated_at = ? WHERE id = ?",
+                (drafts.connection_note, drafts.message, drafts.email_subject, drafts.email_body, stamp, contact_id),
+            )
+        return self.get_contact(contact_id)
+
+    def set_follow_up(self, contact_id: int, text: str, *, now: datetime | None = None) -> Contact:
+        _, stamp = _stamp(now)
+        c = self.get_contact(contact_id)
+        if c.status != "sent" or c.followed_up:
+            raise InvalidTransition(f"contact {contact_id}: one follow-up can be drafted, only while status is sent")
+        if not text.strip():
+            raise ValueError("follow_up is empty")
+        with self.conn:
+            self.conn.execute("UPDATE contacts SET follow_up = ?, followed_up = 1, updated_at = ? WHERE id = ?",
+                              (text, stamp, contact_id))
+        return self.get_contact(contact_id)
+
+    def contact_quota(self, *, now: datetime | None = None) -> dict:
+        now, _ = _stamp(now)
+        today = now.astimezone().date()  # local calendar day
+        since = _stamp(now - timedelta(days=2))[1]
+        rows = self.conn.execute("SELECT created_at FROM contacts WHERE created_at >= ?", (since,)).fetchall()
+        used = sum(1 for r in rows if datetime.fromisoformat(r["created_at"]).astimezone().date() == today)
+        due = [
+            {"id": c.id, "job_id": c.job_id, "name": c.name, "sent_at": c.sent_at}
+            for c in self.list_contacts()
+            if follow_up_due(c.status, c.sent_at, bool(c.followed_up), now)
+        ]
+        return {"used_today": used, "left_today": max(0, MAX_PER_DAY - used), "follow_ups_due": due}
+
+    def hold(self, job_id: int, *, now: datetime | None = None) -> HoldState:
+        now, _ = _stamp(now)
+        job = self.get(job_id)
+        return compute_hold([(c.status, c.sent_at) for c in self.list_contacts(job_id)], bool(job.hold_override), now)
+
+    def set_hold_override(self, job_id: int) -> Job:
+        self.get(job_id)
+        with self.conn:
+            self.conn.execute("UPDATE jobs SET hold_override = 1, updated_at = ? WHERE id = ?", (_now(), job_id))
+        return self.get(job_id)
