@@ -110,3 +110,20 @@ def test_status_and_list(capsys, home, tmp_path):
     assert counts["counts"] == {"found": 1}
     _, jobs = _run(capsys, home, "list", "--status", "found")
     assert jobs[0]["company"] == "Acme"
+
+
+def test_add_job_with_missing_jd_file_prints_json(capsys, home, tmp_path):
+    code, out = _run(capsys, home, "add-job", "--site", "linkedin", "--url", "https://example.com/1",
+                     "--company", "Test", "--title", "Role", "--jd-file", str(tmp_path / "nonexistent.txt"),
+                     "--min-years", "0", "--tier", "good_fit")
+    assert code == 1
+    assert out["ok"] is False
+    assert len(out["errors"]) > 0
+
+
+def test_set_answers_with_missing_file_prints_json(capsys, home, tmp_path):
+    _add_job(capsys, home, tmp_path)
+    code, out = _run(capsys, home, "set-answers", "1", "--file", str(tmp_path / "nonexistent.json"))
+    assert code == 1
+    assert out["ok"] is False
+    assert len(out["errors"]) > 0

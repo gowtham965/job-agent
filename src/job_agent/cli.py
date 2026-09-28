@@ -93,6 +93,7 @@ def cmd_serve(args, paths, store):
 
     from job_agent.dashboard.app import create_app
 
+    _print({"ok": True, "url": f"http://{DASHBOARD_HOST}:{args.port}"})
     uvicorn.run(create_app(paths), host=DASHBOARD_HOST, port=args.port)
     return 0
 
@@ -159,6 +160,6 @@ def main(argv: list[str] | None = None) -> int:
         except JobNotFound as e:
             _print({"ok": False, "errors": [f"job {e} not found"]})
             return 2
-        except (InvalidTransition, ValueError) as e:
+        except (InvalidTransition, ValueError, OSError) as e:
             _print({"ok": False, "errors": [str(e)]})
             return 1
