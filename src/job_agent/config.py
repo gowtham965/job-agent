@@ -6,6 +6,7 @@ MIN_PAGE_FILL = 0.95
 MAX_PAGES = 1
 PRINTABLE_HEIGHT_IN = 10.0  # Letter 11in minus 0.5in top and bottom margins
 MAX_RENDER_ATTEMPTS = 4
+ATS_TARGET = 75  # warning threshold for the ATS-style score (0-100); not a gate
 DASHBOARD_HOST = "127.0.0.1"
 DASHBOARD_PORT = 8765
 

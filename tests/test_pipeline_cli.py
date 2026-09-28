@@ -51,6 +51,7 @@ def test_render_stops_on_verify_failure_without_pdf(capsys, home, tmp_path, resu
     assert report["ok"] is False
     assert any("Kubernetes" in v for v in report["verify"])
     assert report["layout"] is None
+    assert report["ats"] is None
     assert not (home.job_dir(1) / "resume.pdf").exists()
 
 
@@ -64,8 +65,12 @@ def test_render_full_pipeline_counts_attempts(capsys, home, tmp_path, resume_dat
     assert first["verify"] == []
     assert first["layout"]["pages"] == 1
     assert "LangGraph" in first["matched"] and "Kubernetes" in first["missing"]
+    assert first["ats"]["parse_issues"] == []
+    assert first["ats"]["title_match"] is True  # job title "AI Engineer" vs summary "AI/ML engineer ..."
+    assert 0 < first["ats"]["score"] <= 100
     with Store(home.db) as s:
         assert s.get(1).match_pct == first["match_pct"]
+        assert s.get(1).ats_score == first["ats"]["score"]
 
 
 def test_mark_ready_refused_without_ok_report_and_answers(capsys, home, tmp_path):

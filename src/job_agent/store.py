@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     min_years INTEGER,
     tier TEXT NOT NULL,
     match_pct REAL,
+    ats_score INTEGER,
     status TEXT NOT NULL DEFAULT 'found',
     reason TEXT,
     note TEXT,
@@ -64,6 +65,7 @@ class Job:
     min_years: int | None
     tier: str
     match_pct: float | None
+    ats_score: int | None
     status: str
     reason: str | None
     note: str | None
@@ -71,7 +73,7 @@ class Job:
     updated_at: str
 
 
-_JOB_COLUMNS = "id, site, url, company, title, location, min_years, tier, match_pct, status, reason, note, created_at, updated_at"
+_JOB_COLUMNS = "id, site, url, company, title, location, min_years, tier, match_pct, ats_score, status, reason, note, created_at, updated_at"
 
 
 def normalize_url(url: str) -> str:
@@ -92,6 +94,10 @@ class Store:
         self.conn = sqlite3.connect(str(db_path))
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(_SCHEMA)
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(jobs)")}
+        if "ats_score" not in cols:
+            with self.conn:
+                self.conn.execute("ALTER TABLE jobs ADD COLUMN ats_score INTEGER")
 
     def __enter__(self) -> "Store":
         return self
@@ -136,7 +142,7 @@ class Store:
     def list(self, status: str | None = None) -> list[Job]:
         where, params = ("WHERE status = ?", (status,)) if status else ("", ())
         rows = self.conn.execute(
-            f"SELECT {_JOB_COLUMNS} FROM jobs {where} ORDER BY {_TIER_RANK}, COALESCE(match_pct, -1) DESC, id",
+            f"SELECT {_JOB_COLUMNS} FROM jobs {where} ORDER BY {_TIER_RANK}, COALESCE(ats_score, -1) DESC, COALESCE(match_pct, -1) DESC, id",
             params,
         ).fetchall()
         return [Job(**dict(r)) for r in rows]
@@ -156,6 +162,11 @@ class Store:
         self.get(job_id)
         with self.conn:
             self.conn.execute("UPDATE jobs SET match_pct = ?, updated_at = ? WHERE id = ?", (pct, _now(), job_id))
+
+    def set_ats(self, job_id: int, score: int | None) -> None:
+        self.get(job_id)
+        with self.conn:
+            self.conn.execute("UPDATE jobs SET ats_score = ?, updated_at = ? WHERE id = ?", (score, _now(), job_id))
 
     def counts(self) -> dict[str, int]:
         rows = self.conn.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status").fetchall()

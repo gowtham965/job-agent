@@ -112,3 +112,29 @@ def test_rejects_non_http_urls(store):
     assert created is True
     https_id, created = _add(store, url="https://example.com/job/456", title="Other Job")
     assert created is True
+
+
+def test_set_ats_orders_within_tier(store):
+    a, _ = _add(store, url="https://x.com/1", title="A")
+    b, _ = _add(store, url="https://x.com/2", title="B")
+    store.set_ats(a, 60)
+    store.set_ats(b, 85)
+    assert [j.id for j in store.list("found")] == [b, a]
+    assert store.get(b).ats_score == 85
+
+
+def test_migrates_old_db_without_ats_column(tmp_path):
+    import sqlite3
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, url TEXT NOT NULL,"
+        " url_key TEXT NOT NULL UNIQUE, company TEXT NOT NULL, title TEXT NOT NULL, dedupe_key TEXT NOT NULL,"
+        " location TEXT, min_years INTEGER, tier TEXT NOT NULL, match_pct REAL, status TEXT NOT NULL DEFAULT 'found',"
+        " reason TEXT, note TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
+    conn.commit()
+    conn.close()
+    with Store(db) as s:
+        job_id, _ = s.add_job(site="naukri", url="https://n.com/1", company="A", title="B", tier="good_fit")
+        assert s.get(job_id).ats_score is None

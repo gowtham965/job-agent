@@ -70,3 +70,9 @@ def test_retailor_sets_note_and_returns_to_found(client):
 
 def test_counts(client):
     assert client.get("/api/counts").json() == {"ready": 1}
+
+
+def test_jobs_list_includes_ats_score(client, home):
+    with Store(home.db) as s:
+        s.set_ats(1, 82)
+    assert client.get("/api/jobs?status=ready").json()[0]["ats_score"] == 82

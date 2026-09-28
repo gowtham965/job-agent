@@ -1,12 +1,13 @@
 import json
 
 from job_agent.answers import check_against_bank, load_bank, load_job_answers
+from job_agent.ats import score_ats
 from job_agent.config import Paths
-from job_agent.keywords import match_detail, match_pct, vocabulary
+from job_agent.keywords import vocabulary
 from job_agent.lint import lint_resume
 from job_agent.profile import ProfileValidationError, load_profile
 from job_agent.render import render_resume
-from job_agent.resume import ResumeValidationError, load_resume, resume_text
+from job_agent.resume import ResumeValidationError, load_resume
 from job_agent.store import Store
 from job_agent.verify import verify
 
@@ -21,12 +22,12 @@ def _previous_attempt(report_path) -> int:
 
 
 def run_render(paths: Paths, store: Store, job_id: int) -> dict:
-    store.get(job_id)
+    job = store.get(job_id)
     job_dir = paths.job_dir(job_id)
     report_path = job_dir / "report.json"
     report = {
         "job_id": job_id, "attempt": _previous_attempt(report_path) + 1, "ok": False, "errors": [],
-        "verify": [], "lint": [], "layout": None, "match_pct": None, "matched": [], "missing": [],
+        "verify": [], "lint": [], "layout": None, "match_pct": None, "matched": [], "missing": [], "ats": None,
     }
     try:
         profile = load_profile(str(paths.profile))
@@ -42,9 +43,10 @@ def run_render(paths: Paths, store: Store, job_id: int) -> dict:
             report["layout"] = layout.to_dict()
             jd_path = job_dir / "jd.md"
             jd = jd_path.read_text(encoding="utf-8") if jd_path.exists() else ""
-            matched, missing = match_detail(jd, resume_text(resume), vocabulary(profile))
-            report.update(matched=matched, missing=missing, match_pct=match_pct(matched, missing))
-            store.set_match(job_id, report["match_pct"])
+            ats = score_ats(profile, resume, job.title, jd, job_dir / "resume.pdf", vocabulary(profile))
+            report.update(matched=ats.matched, missing=ats.missing, match_pct=ats.keyword_pct, ats=ats.to_dict())
+            store.set_match(job_id, ats.keyword_pct)
+            store.set_ats(job_id, ats.score)
             report["ok"] = layout.ok
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report

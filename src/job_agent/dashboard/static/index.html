@@ -82,7 +82,7 @@ async function loadList() {
   if (!jobs.length) { el.innerHTML = `<div class="empty">Nothing here.</div>`; return; }
   el.innerHTML = jobs.map(j => `
     <div class="item ${current && current.job.id === j.id ? "sel" : ""}" data-id="${j.id}">
-      <div><span class="badge ${j.tier}">${TIER_LABEL[j.tier] || j.tier}</span>${j.match_pct != null ? j.match_pct + "% match" : ""}</div>
+      <div><span class="badge ${j.tier}">${TIER_LABEL[j.tier] || j.tier}</span>${j.ats_score != null ? "ATS " + j.ats_score + " · " : ""}${j.match_pct != null ? j.match_pct + "% match" : ""}</div>
       <div class="t">${esc(j.title)}</div>
       <div class="c">${esc(j.company)} · ${esc(j.site)}${j.location ? " · " + esc(j.location) : ""}</div>
       ${j.reason ? `<div class="c">${esc(j.reason)}</div>` : ""}
@@ -116,6 +116,8 @@ async function show(id) {
     <section>
       <h2>Resume</h2>
       ${report?.layout ? `<div class="meta">fill ${Math.round(report.layout.fill * 100)}% · ${report.layout.pages} page(s) · short tails ${report.layout.short_tails.length} · attempt ${report.attempt}</div>` : ""}
+      ${report?.ats ? `<div class="meta ${report.ats.below_target ? "missing" : ""}">ATS ${report.ats.score}/100 · keywords ${report.ats.keyword_pct ?? "n/a"}% · title ${report.ats.title_match ? "✓" : "✗"} · ${report.ats.metric_bullets_pct}% of bullets have numbers${report.ats.parse_issues.length ? " · parse: " + report.ats.parse_issues.map(esc).join("; ") : ""}</div>` : ""}
+      ${report?.ats?.addable?.length ? `<div class="meta">In your profile but not on this resume: ${report.ats.addable.map(esc).join(", ")}</div>` : ""}
       ${has_pdf ? `<iframe src="/api/jobs/${job.id}/resume.pdf#view=FitH"></iframe>` : `<div class="meta">No PDF yet.</div>`}
     </section>
     <section>
