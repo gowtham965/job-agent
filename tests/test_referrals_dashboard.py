@@ -76,3 +76,19 @@ def test_status_handler_saves_drafts_first_and_follow_up_readonly():
     assert "saveDrafts(id)" in handler
     assert handler.index("saveDrafts(id)") < handler.index("/status")
     assert '|| field === "follow_up" ? "readonly"' in html
+
+
+def test_follow_up_ready_after_draft(client, home):
+    from datetime import datetime, timedelta, timezone
+
+    sent = datetime.now(timezone.utc) - timedelta(days=5)
+    with Store(home.db) as s:
+        s.set_contact_status(1, "sent", now=sent)
+    data = client.get("/api/referrals").json()
+    assert [d["id"] for d in data["follow_ups_due"]] == [1] and data["follow_ups_ready"] == []
+    with Store(home.db) as s:
+        s.set_follow_up(1, "Just following up.")
+    data = client.get("/api/referrals").json()
+    assert data["follow_ups_due"] == []
+    assert data["follow_ups_ready"] == [
+        {"id": 1, "job_id": 1, "name": "Priya S", "job_title": "AI Engineer", "follow_up": "Just following up."}]

@@ -143,7 +143,13 @@ def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool =
                 for job_id, cs in by_job.items()
             ]
             due = [{**d, "job_title": s.get(d["job_id"]).title} for d in s.contact_quota(now=now)["follow_ups_due"]]
-        return {"jobs": jobs, "follow_ups_due": due}
+            ready = [
+                {"id": c.id, "job_id": c.job_id, "name": c.name, "job_title": s.get(c.job_id).title,
+                 "follow_up": c.follow_up}
+                for c in s.list_contacts()
+                if c.status == "sent" and c.follow_up is not None
+            ]
+        return {"jobs": jobs, "follow_ups_due": due, "follow_ups_ready": ready}
 
     @app.put("/api/contacts/{contact_id}/drafts")
     def put_drafts(contact_id: int, body: Drafts):

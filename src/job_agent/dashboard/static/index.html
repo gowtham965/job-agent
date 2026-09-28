@@ -194,9 +194,16 @@ function holdLabel({ held, ends_at, reason }) {
 async function loadReferralList() {
   referrals = await api("/api/referrals");
   const el = document.getElementById("list");
-  const due = referrals.follow_ups_due.length
-    ? `<div class="item due"><b>Follow-ups due: ${referrals.follow_ups_due.length}</b>${referrals.follow_ups_due
-        .map(c => `<div class="c">${esc(c.name)} — ${esc(c.job_title)}</div>`).join("")}</div>`
+  const ready = referrals.follow_ups_ready || [];
+  const dueList = referrals.follow_ups_due;
+  const readyHtml = ready.map(({ id, job_id, name, job_title, follow_up }) =>
+    `<div class="c" data-job="${job_id}"><b>Follow-up ready to send:</b> ${esc(name)} — ${esc(job_title)}
+      <button class="copy" data-fucopy="${id}">Copy</button>
+      <div class="meta">${esc(follow_up)}</div></div>`).join("");
+  const dueHtml = dueList.map(({ job_id, name, job_title }) =>
+    `<div class="c" data-job="${job_id}"><b>Follow-up due, not drafted:</b> ${esc(name)} — ${esc(job_title)}</div>`).join("");
+  const due = ready.length || dueList.length
+    ? `<div class="item due"><b>Follow-ups: ${ready.length} ready, ${dueList.length} due</b>${readyHtml}${dueHtml}</div>`
     : "";
   if (!referrals.jobs.length) {
     el.innerHTML = due + `<div class="empty">No referral contacts yet. Run /job-hunt referrals.</div>`;
@@ -209,6 +216,12 @@ async function loadReferralList() {
       <div class="c">${esc(job.company)} · ${contacts.length} contact(s)</div>
     </div>`).join("");
   el.querySelectorAll(".item[data-id]").forEach(i => i.onclick = () => showReferrals(+i.dataset.id));
+  el.querySelectorAll(".c[data-job]").forEach(i => i.onclick = () => showReferrals(+i.dataset.job));
+  el.querySelectorAll("[data-fucopy]").forEach(b => b.onclick = ev => {
+    ev.stopPropagation();
+    const { follow_up } = ready.find(r => r.id === +b.dataset.fucopy);
+    navigator.clipboard.writeText(follow_up).then(() => { b.textContent = "Copied"; }, () => {});
+  });
 }
 
 function draftBox(c, field, label, rows) {
