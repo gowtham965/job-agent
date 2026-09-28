@@ -101,7 +101,7 @@ def score_ats(profile: Profile, resume: Resume, job_title: str, jd_text: str, pd
     issues = find_parse_issues(text, profile, resume)
     metrics = metric_bullets_pct(resume)
     parts = {
-        "keywords": 1.0 if keyword_pct is None else keyword_pct / 100,
+        "keywords": 0.0 if keyword_pct is None else keyword_pct / 100,
         "title": 1.0 if title else 0.0,
         "parse": max(0.0, 1 - 0.25 * len(issues)),
         "metrics": min(1.0, metrics / 50),

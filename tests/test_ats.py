@@ -78,6 +78,15 @@ def test_multiword_term_split_across_pdf_lines_still_matches(monkeypatch, profil
     assert report.matched == ["GitHub Actions"]
 
 
+def test_jd_without_recognized_terms_scores_zero_keywords(monkeypatch, profile, resume):
+    monkeypatch.setattr("job_agent.ats.pdf_text", lambda _: PDF_TEXT)
+    report = score_ats(profile, resume, "AI Engineer", "", Path("x.pdf"), ["Python"])
+    assert report.keyword_pct is None
+    # 0.15 (title) + 0.15 (parse) + 0.10 (metrics 100%) = 0.40
+    assert report.score == 40
+    assert report.below_target is True
+
+
 @pytest.mark.browser
 def test_real_rendered_pdf_parses_cleanly(tmp_path, profile, resume):
     render_resume(profile, resume, tmp_path)
