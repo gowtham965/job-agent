@@ -115,3 +115,28 @@ def test_follow_up_due():
     assert follow_up_due("sent", _ago(days=5), True, NOW) is False
     assert follow_up_due("replied", _ago(days=5), False, NOW) is False
     assert follow_up_due("sent", None, False, NOW) is False
+
+
+def test_hold_naive_datetime_string():
+    """Naive ISO strings (no tzinfo) should be treated as UTC and not raise TypeError."""
+    h = compute_hold([("sent", "2026-10-05T11:00:00")], False, NOW)
+    assert h.held is True and h.reason == "waiting"
+
+
+def test_follow_up_due_naive_now():
+    """Naive now datetime should not raise TypeError when compared with aware sent_at."""
+    assert follow_up_due("sent", _ago(days=4), False, NOW.replace(tzinfo=None)) is True
+
+
+def test_hold_earliest_send_even_if_later_marked_no_response():
+    """Hold window runs from earliest sent_at, even if that contact is later marked no_response."""
+    h = compute_hold([("no_response", _ago(days=10)), ("sent", _ago(hours=1))], False, NOW)
+    assert h.held is False and h.reason == "expired"
+
+
+def test_email_and_source_stripped():
+    """Email and email_source should be stripped of leading/trailing whitespace."""
+    c = ContactIn(**{**BASE, "email": " priya@example.com ", "email_source": " https://priya.dev ",
+                     "email_subject": "Hi", "email_body": "Body"})
+    assert c.email == "priya@example.com"
+    assert c.email_source == "https://priya.dev"

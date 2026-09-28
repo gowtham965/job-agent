@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -22,6 +22,11 @@ DEDUPE_DAYS = 60
 NOTE_MAX = 300
 HOLD_DAYS = 3
 FOLLOW_UP_DAYS = 4
+
+
+def _aware(dt: datetime) -> datetime:
+    """Convert naive datetimes to aware (UTC), keep aware datetimes as-is."""
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 def is_http_url(url: str | None) -> bool:
@@ -73,6 +78,11 @@ class ContactIn(Drafts):
             raise ValueError(f"profile_url must be http(s): {v!r}")
         return v.strip()
 
+    @field_validator("email", "email_source")
+    @classmethod
+    def _strip_email_fields(cls, v: str | None) -> str | None:
+        return v.strip() if v else None
+
     @model_validator(mode="after")
     def _email_rules(self):
         if self.email:
@@ -100,12 +110,12 @@ def compute_hold(contacts: list[tuple[str, str | None]], override: bool, now: da
         return HoldState(False, None, "referred")
     if override:
         return HoldState(False, None, "override")
-    sent_times = [datetime.fromisoformat(s) for _, s in contacts if s]
+    sent_times = [_aware(datetime.fromisoformat(s)) for _, s in contacts if s]
     if not sent_times or not any(status in ("sent", "replied") for status, _ in contacts):
         return HoldState(False, None, "no_outreach")
     ends = min(sent_times) + timedelta(days=HOLD_DAYS)
     ends_at = ends.isoformat(timespec="seconds")
-    if now < ends:
+    if _aware(now) < ends:
         return HoldState(True, ends_at, "waiting")
     return HoldState(False, ends_at, "expired")
 
@@ -113,4 +123,4 @@ def compute_hold(contacts: list[tuple[str, str | None]], override: bool, now: da
 def follow_up_due(status: str, sent_at: str | None, followed_up: bool, now: datetime) -> bool:
     if status != "sent" or followed_up or not sent_at:
         return False
-    return now >= datetime.fromisoformat(sent_at) + timedelta(days=FOLLOW_UP_DAYS)
+    return _aware(now) >= _aware(datetime.fromisoformat(sent_at)) + timedelta(days=FOLLOW_UP_DAYS)
