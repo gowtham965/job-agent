@@ -25,7 +25,12 @@ Open Claude Code in this folder, then:
 
 ## How resumes stay honest and tight
 
-- `verify`: every skill, tool and number in a tailored resume must exist in `profile.yaml`.
+- `verify`: blocks a render when the tailored resume has something `profile.yaml` does not:
+  a number (bullets are checked against their source bullet, the summary against the profile
+  minus contact details), a listed skill or project tech, a term from a curated tech-term
+  list, or a job-description term (proper nouns, CamelCase/ALLCAPS names, tokens like
+  `C++` or `GPT-4`). It is a strong guard, not a guarantee: a reworded claim that uses only
+  words already in the profile can still slip through, so the dashboard review matters.
 - ATS score: keyword coverage, title match, parseability and bullets-with-numbers, measured on
   the text extracted from the final PDF. Below 75 is flagged in the dashboard, not blocked.
 - `layout_check`: renders the PDF in Chromium and measures every line. Bullets whose

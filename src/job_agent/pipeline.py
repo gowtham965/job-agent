@@ -1,4 +1,5 @@
 import json
+import re
 
 from job_agent.answers import check_against_bank, load_bank, load_job_answers
 from job_agent.ats import score_ats
@@ -9,7 +10,7 @@ from job_agent.profile import ProfileValidationError, load_profile
 from job_agent.render import render_resume
 from job_agent.resume import ResumeValidationError, load_resume
 from job_agent.store import Store
-from job_agent.verify import verify
+from job_agent.verify import jd_term_violations, verify
 
 
 def _previous_attempt(report_path) -> int:
@@ -35,14 +36,17 @@ def run_render(paths: Paths, store: Store, job_id: int) -> dict:
     except (ProfileValidationError, ResumeValidationError) as e:
         report["errors"].append(str(e))
     else:
-        result = verify(profile, resume)
-        report["verify"] = result.violations
+        jd_path = job_dir / "jd.md"
+        jd = jd_path.read_text(encoding="utf-8") if jd_path.exists() else ""
+        violations = verify(profile, resume).violations
+        # a term verify() already reported (as a skill or tech term) is not repeated as a JD term
+        seen = {q.lower() for v in violations for q in re.findall(r"'([^']+)'", v)}
+        violations += [v for v in jd_term_violations(profile, resume, jd) if v.split("'")[1].lower() not in seen]
+        report["verify"] = violations
         report["lint"] = lint_resume(resume)
-        if result.ok:
+        if not report["verify"]:
             layout = render_resume(profile, resume, job_dir)
             report["layout"] = layout.to_dict()
-            jd_path = job_dir / "jd.md"
-            jd = jd_path.read_text(encoding="utf-8") if jd_path.exists() else ""
             ats = score_ats(profile, resume, job.title, jd, job_dir / "resume.pdf", vocabulary(profile))
             report.update(matched=ats.matched, missing=ats.missing, match_pct=ats.keyword_pct, ats=ats.to_dict())
             store.set_match(job_id, ats.keyword_pct)

@@ -50,6 +50,7 @@ def test_render_stops_on_verify_failure_without_pdf(capsys, home, tmp_path, resu
     _, report = _run(capsys, home, "render", "1")
     assert report["ok"] is False
     assert any("Kubernetes" in v for v in report["verify"])
+    assert not any("job description" in v for v in report["verify"])  # JD names it too; not reported twice
     assert report["layout"] is None
     assert report["ats"] is None
     assert not (home.job_dir(1) / "resume.pdf").exists()
@@ -132,3 +133,17 @@ def test_set_answers_with_missing_file_prints_json(capsys, home, tmp_path):
     assert code == 1
     assert out["ok"] is False
     assert len(out["errors"]) > 0
+
+
+def test_render_blocks_jd_sourced_invented_term(capsys, home, tmp_path, resume_data):
+    jd = tmp_path / "jd2.txt"
+    jd.write_text("ML Engineer. Build ranking models with XGBoost for Zomato scale traffic.", encoding="utf-8")
+    _run(capsys, home, "add-job", "--site", "linkedin", "--url", "https://www.linkedin.com/jobs/view/2/",
+         "--company", "Zomato", "--title", "ML Engineer", "--jd-file", str(jd), "--tier", "unclear")
+    resume_data["summary"] = "AI/ML engineer who builds RAG systems in Python for Zomato scale traffic."
+    write_yaml(home.job_dir(1) / "resume.yaml", resume_data)
+    _, report = _run(capsys, home, "render", "1")
+    assert report["ok"] is False
+    assert any("'Zomato' comes from the job description" in v for v in report["verify"])
+    assert report["layout"] is None
+    assert not (home.job_dir(1) / "resume.pdf").exists()

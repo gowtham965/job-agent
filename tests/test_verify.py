@@ -1,7 +1,7 @@
 from job_agent.profile import Profile
 from job_agent.resume import Resume
 from job_agent.terms import aliases, contains_term
-from job_agent.verify import numbers_in, verify, profile_text
+from job_agent.verify import jd_term_candidates, jd_term_violations, numbers_in, verify, profile_text
 
 
 def _verify(profile, resume_data):
@@ -141,3 +141,40 @@ def test_multiword_tech_term_not_wrapped_in_yaml_dump(profile_data, resume_data)
     resume = Resume.model_validate(resume_data)
     result = verify(profile, resume)
     assert result.ok, f"Verification failed: {result.violations}"
+
+
+JD = "Experience with XGBoost and CUDA at Google scale. Strong Python skills."
+
+
+def test_jd_terms_invented_in_resume_are_flagged(profile, resume_data):
+    resume_data["summary"] = "AI/ML engineer who builds XGBoost pipelines in Python at Google scale."
+    v = jd_term_violations(profile, Resume.model_validate(resume_data), JD)
+    assert any("'XGBoost' comes from the job description" in x for x in v)
+    assert any("'Google'" in x for x in v)
+    assert not any("'CUDA'" in x for x in v)  # in the JD but not on the resume
+
+
+def test_jd_terms_absent_from_resume_pass(profile, resume):
+    assert jd_term_violations(profile, resume, JD) == []
+
+
+def test_jd_capitalized_term_in_profile_not_flagged(profile, resume_data):
+    resume_data["summary"] = "AI/ML engineer who builds RAG systems in Python with LangGraph."
+    assert jd_term_violations(profile, Resume.model_validate(resume_data), "Proficiency in Python and LangGraph.") == []
+
+
+def test_jd_term_candidates_shapes():
+    c = jd_term_candidates("Experience with C++, Node.js and GPT-4. We use PyTorch, MLOps and CUDA at Fortune 500 firms. "
+                           "The team is in Bengaluru.")
+    for t in ("C++", "Node.js", "GPT-4", "PyTorch", "MLOps", "CUDA", "Fortune 500"):
+        assert t in c, t
+    for t in ("Experience", "We", "The", "Bengaluru"):
+        assert t not in c, t
+
+
+def test_summary_number_ignores_contact(profile_data, resume_data):
+    profile_data["contact"]["phone"] = "9199999999"
+    resume_data["summary"] = "AI/ML engineer with 91% accuracy on RAG evals."
+    assert any("'91'" in x for x in verify(Profile.model_validate(profile_data), Resume.model_validate(resume_data)).violations)
+    profile_data["contact"]["phone"] = "+91 99999 99999"
+    assert any("'91'" in x for x in verify(Profile.model_validate(profile_data), Resume.model_validate(resume_data)).violations)
