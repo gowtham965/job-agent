@@ -61,6 +61,7 @@ async function api(path, opts = {}) {
   return r.json();
 }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function safeHref(u) { return /^https?:\/\//i.test(u) ? esc(u) : "#"; }
 function highlight(text, terms) {
   let html = esc(text);
   if (!terms || !terms.length) return html;
@@ -107,7 +108,7 @@ async function show(id) {
   document.getElementById("detail").innerHTML = `
     <section>
       <h2>Job description</h2>
-      <div class="meta"><a href="${esc(job.url)}" target="_blank" rel="noopener">${esc(job.title)} — ${esc(job.company)}</a><br>
+      <div class="meta"><a href="${safeHref(job.url)}" target="_blank" rel="noopener noreferrer">${esc(job.title)} — ${esc(job.company)}</a><br>
         Min years: ${job.min_years ?? "not stated"} · ${TIER_LABEL[job.tier] || job.tier}</div>
       ${missing.length ? `<div class="meta missing">JD terms not on resume: ${missing.map(esc).join(", ")}</div>` : ""}
       <div id="jd">${highlight(jd, matched)}</div>

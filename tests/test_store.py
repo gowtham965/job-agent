@@ -98,3 +98,17 @@ def test_rejects_unknown_site_and_tier(store):
         _add(store, site="monster")
     with pytest.raises(ValueError):
         _add(store, url="https://x.com/9", tier="senior")
+
+
+def test_rejects_non_http_urls(store):
+    with pytest.raises(ValueError, match="url must be http"):
+        _add(store, url="javascript:alert(1)")
+    with pytest.raises(ValueError, match="url must be http"):
+        _add(store, url="data:text/html,<h1>xss</h1>")
+    with pytest.raises(ValueError, match="url must be http"):
+        _add(store, url="file:///etc/passwd")
+    # http and https should still work
+    http_id, created = _add(store, url="http://example.com/job/123")
+    assert created is True
+    https_id, created = _add(store, url="https://example.com/job/456", title="Other Job")
+    assert created is True

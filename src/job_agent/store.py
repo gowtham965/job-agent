@@ -108,6 +108,9 @@ class Store:
             raise ValueError(f"unknown site '{site}', expected one of {SITES}")
         if tier not in TIERS:
             raise ValueError(f"unknown tier '{tier}', expected one of {TIERS}")
+        scheme = urlsplit(url).scheme.lower()
+        if scheme not in ("http", "https"):
+            raise ValueError(f"url must be http(s): {url!r}")
         url_key = normalize_url(url)
         key = dedupe_key(company, title)
         row = self.conn.execute(
