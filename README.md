@@ -20,6 +20,7 @@ Requires the Claude in Chrome extension, logged in to the job sites.
 Open Claude Code in this folder, then:
 
 - `/job-hunt "AI Engineer"`: search, filter, tailor, and queue jobs for review
+- `/job-hunt referrals`: suggest up to 2 people per ready/approved job and draft outreach. You send every message from the dashboard's **Referrals** tab. Approved jobs with outreach sent wait up to 3 days for a referral before `/job-hunt apply` fills them.
 - `uv run job-agent serve`: review at http://127.0.0.1:8765 (Approve / Skip / Re-tailor)
 - `/job-hunt apply`: fill approved applications; stops before Submit
 
