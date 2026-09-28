@@ -200,3 +200,25 @@ def test_follow_up_stripped_and_capped(store):
     with pytest.raises(ValueError, match="1000"):
         store.set_follow_up(cid, "x" * 1001)
     assert store.set_follow_up(cid, "  hi  ").follow_up == "hi"
+
+
+def test_dedupe_uses_canonical_linkedin_key(store):
+    a, b = _job(store, 1), _job(store, 2)
+    store.add_contact(a, _c(1, profile_url="https://www.linkedin.com/in/p/"), now=NOW)
+    with pytest.raises(ValueError, match="already suggested"):
+        store.add_contact(b, _c(2, profile_url="https://in.linkedin.com/in/P"), now=NOW + timedelta(days=1))
+
+
+def test_profile_key_and_backfill(tmp_path):
+    from job_agent.store import profile_key
+
+    assert profile_key("https://in.linkedin.com/in/P/?x=1") == "https://www.linkedin.com/in/p"
+    assert profile_key("https://notlinkedin.com/A/") == "https://notlinkedin.com/A"
+    db = tmp_path / "jobs.db"
+    with Store(db) as s:
+        job = _job(s)
+        s.add_contact(job, _c(1, profile_url="https://in.linkedin.com/in/Q/"), now=NOW)
+        s.conn.execute("UPDATE contacts SET profile_key = 'stale'")
+        s.conn.commit()
+    with Store(db) as s:
+        assert s.conn.execute("SELECT profile_key FROM contacts").fetchone()[0] == "https://www.linkedin.com/in/q"

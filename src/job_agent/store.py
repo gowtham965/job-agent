@@ -159,6 +159,15 @@ def normalize_url(url: str) -> str:
     return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), "", ""))
 
 
+def profile_key(url: str) -> str:
+    """Canonical key for a contact's profile URL: all linkedin.com hosts collapse to www.linkedin.com."""
+    parts = urlsplit(url.strip())
+    host = (parts.hostname or "").lower()
+    if host == "linkedin.com" or host.endswith(".linkedin.com"):
+        return "https://www.linkedin.com" + parts.path.lower().rstrip("/")
+    return normalize_url(url)
+
+
 def dedupe_key(company: str, title: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", f"{company} {title}".lower()).strip()
 
@@ -179,6 +188,11 @@ class Store:
         if "hold_override" not in cols:
             with self.conn:
                 self.conn.execute("ALTER TABLE jobs ADD COLUMN hold_override INTEGER NOT NULL DEFAULT 0")
+        with self.conn:  # idempotent: keep the dedupe key canonical for rows written by older versions
+            for r in self.conn.execute("SELECT id, profile_url, profile_key FROM contacts").fetchall():
+                key = profile_key(r["profile_url"])
+                if key != r["profile_key"]:
+                    self.conn.execute("UPDATE contacts SET profile_key = ? WHERE id = ?", (key, r["id"]))
 
     def __enter__(self) -> "Store":
         return self
@@ -265,7 +279,7 @@ class Store:
             raise ValueError(f"job {job_id} already has {MAX_PER_JOB} contacts")
         if self.contact_quota(now=now)["left_today"] <= 0:
             raise ValueError(f"daily limit reached: {MAX_PER_DAY} new contacts already suggested today")
-        key = normalize_url(contact.profile_url)
+        key = profile_key(contact.profile_url)
         cutoff = _stamp(now - timedelta(days=DEDUPE_DAYS))[1]
         dup = self.conn.execute(
             "SELECT id, created_at FROM contacts WHERE profile_key = ? AND created_at >= ? ORDER BY id LIMIT 1",
