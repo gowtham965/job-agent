@@ -98,7 +98,13 @@ Read the JSON:
 - `lint` → fix where easy. These are warnings.
 - `ats.below_target` (score < 75) → not blocking, but improve it truthfully: work terms from `ats.addable` (JD keywords already in `profile.yaml`) into skills or bullets, match the summary's role wording to the job title if that is true (`ats.title_match`), and prefer bullets with numbers. Never add a term that is not in `ats.addable` or `profile.yaml`.
 - `skills_audit` → suggestions for the skills section (not blocking). Apply every `fix` (wrong row, duplicate, synonym pair, label repeat, short line) and every `add` (JD skill already in `profile.yaml`; for engineer roles a Backend & Deployment row). Weigh each `consider` (skill the JD never mentions): drop it unless it supports the role. Re-render after changes. `uv run job-agent skills-audit [--id N] [--only-issues]` checks existing resumes (editable ones by default; `--all` includes frozen ones).
-Repeat until `ok` is true. If `attempt` reaches 4 and it is still not ok: `uv run job-agent mark <id> needs_attention` and move on.
+- `review` → the four-pass check of every resume, done on each render. Work through it pass by pass, in this order, and fix every `fix`; weigh every `check`:
+  1. `skills`: rows with a single item (together with `skills_audit` above).
+  2. `summary`: the summary and project bullets: repeated phrases ("end to end" twice), over 100 words, tech a project does not use, bullets that read as notes ("…; …:"), spacing, missing full stops.
+  3. `experience`: the current job (`end_date: Present`) must be listed, and first; every bullet in the past tense ("Designed", "Built", "Owned"), never "Design", "Build", "Own".
+  4. `details`: the rendered PDF must show the user's name, email, phone, location and education, each job's company, title and dates, and every link from `profile.yaml` (LinkedIn, GitHub, portfolio, and each listed project's link) as a working hyperlink.
+  Then re-read the resume yourself, section by section, for anything the checks cannot see (a sentence that reads badly, a claim the job does not need). `uv run job-agent review [--id N] [--only-issues]` runs the same check on existing resumes.
+Repeat until `ok` is true and `review` has no `fix` left. If `attempt` reaches 4 and it is still not ok: `uv run job-agent mark <id> needs_attention` and move on.
 
 ### 5. Answers
 Anticipate the site's screening questions (Naukri/LinkedIn: experience, CTC, notice period, relocation, skill-years; Internshala: "Why should you be hired?", availability). Write `out/<id>/answers.draft.json`:

@@ -69,6 +69,8 @@ def test_render_full_pipeline_counts_attempts(capsys, home, tmp_path, resume_dat
     assert first["ats"]["parse_issues"] == []
     assert first["ats"]["title_match"] is True  # job title "AI Engineer" vs summary "AI/ML engineer ..."
     assert 0 < first["ats"]["score"] <= 100
+    # the review reads the real PDF: contact details, education and both links are all there
+    assert [f for f in first["review"] if f["pass"] == "details"] == []
     with Store(home.db) as s:
         assert s.get(1).match_pct == first["match_pct"]
         assert s.get(1).ats_score == first["ats"]["score"]

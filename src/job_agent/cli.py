@@ -173,6 +173,39 @@ def cmd_contacts(args, paths, store):
     return 0
 
 
+def cmd_review(args, paths, store):
+    from job_agent.profile import load_profile
+    from job_agent.resume import ResumeValidationError, load_resume
+    from job_agent.resume_review import review_resume
+
+    profile = load_profile(str(paths.profile))
+    if args.id:
+        jobs = [store.get(args.id)]
+    elif args.status or args.all:
+        jobs = store.list(args.status)
+    else:  # by default resumes that are not submitted yet (approved/filled can go back to ready to fix)
+        jobs = [j for st in (*EDITABLE, "approved", "filled") for j in store.list(st)]
+    results, counts = [], {"fix": 0, "check": 0}
+    for job in jobs:
+        d = paths.out / f"{job.id:04d}"  # not job_dir(): don't create folders for jobs without a resume
+        if not (d / "resume.yaml").exists():
+            continue
+        entry = {"id": job.id, "company": job.company, "title": job.title, "status": job.status}
+        try:
+            findings = review_resume(profile, load_resume(str(d / "resume.yaml")), d / "resume.pdf")
+        except ResumeValidationError as e:
+            findings = [{"pass": "load", "severity": "fix", "message": str(e)}]
+        for f in findings:
+            counts[f["severity"]] += 1
+        if findings or not args.only_issues:
+            results.append({**entry, "findings": findings})
+    _print({"summary": {"resumes": len(results) if not args.only_issues else None,
+                        "with_fixes": sum(1 for r in results if any(f["severity"] == "fix" for f in r["findings"])),
+                        **counts},
+            "jobs": results})
+    return 0
+
+
 def cmd_skills_audit(args, paths, store):
     from job_agent.profile import load_profile
     from job_agent.resume import ResumeValidationError, load_resume
@@ -295,6 +328,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("contacts")
     p.add_argument("--job", type=int)
     p.set_defaults(func=cmd_contacts)
+
+    p = sub.add_parser("review", help="four-pass review of tailored resumes: skills, summary/projects, experience, PDF details")
+    p.add_argument("--id", type=int)
+    p.add_argument("--status", choices=sorted(TRANSITIONS))
+    p.add_argument("--all", action="store_true", help="include submitted and closed jobs")
+    p.add_argument("--only-issues", action="store_true", help="hide resumes with no findings")
+    p.set_defaults(func=cmd_review)
 
     p = sub.add_parser("skills-audit", help="check the skills section of tailored resumes and suggest changes")
     p.add_argument("--id", type=int)
