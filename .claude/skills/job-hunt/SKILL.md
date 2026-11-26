@@ -15,7 +15,7 @@ Claude in Chrome tools in the user's logged-in Chrome.
 
 ## Hard rules (never break)
 
-1. **Never click a control that could send the application.** No button label is ever "always safe". On any step where no unfilled form fields remain, or where the button is the last action of the flow, treat **every** button (Submit, Send, Apply, Confirm, and also Save, Continue, Done, Next) as a possible submit: stop, run `uv run job-agent mark <id> filled`, and hand over to the user. Mid-flow, clicking Next/Continue is allowed only when unfilled fields visibly remain on the following step. If unsure, stop and ask.
+1. **Never click a control that could send the application.** No button label is ever "always safe". On any step where no unfilled form fields remain, or where the button is the last action of the flow, treat **every** button (Submit, Send, Apply, Confirm, and also Save, Continue, Done, Next) as a possible submit: stop, run `uv run job-agent mark <id> filled --url "<the application page's current URL>"`, and hand over to the user. Mid-flow, clicking Next/Continue is allowed only when unfilled fields visibly remain on the following step. If unsure, stop and ask.
    - Naukri: the questionnaire drawer's final Save/Submit is always the user's click.
    - LinkedIn: the Easy Apply "Review" page's Submit is always the user's click.
 2. Never create accounts, type passwords, or solve CAPTCHAs. On a login wall, CAPTCHA, "unusual activity"/rate-limit page, or if you get logged out mid-run: stop that site, tell the user, continue with the other sites.
@@ -144,19 +144,20 @@ Limits (enforced by the CLI; do not try to get around them): 2 contacts per job,
    - No invented shared history, no flattery. Mention Presidency only for `alumni`.
    - Write the contact JSON to `out/<id>/contact.tmp.json` with `name`, `headline`, `profile_url` (the canonical `https://www.linkedin.com/in/<slug>/` URL), `relation` (`hiring_team` | `engineer` | `alumni` | `second_degree` | `other`), `why` (one line), the drafts, and `email`/`email_source` if found. Then run `uv run job-agent contact-add <id> --file out/<id>/contact.tmp.json`.
    - If it returns a limit error ("daily limit", "already has 2", "already suggested"), respect it: skip that person or job; on "daily limit", stop finding people for this run.
+   - **Nobody found:** if you searched both places in step 3 for a job with no contacts yet and found no suitable person, run `uv run job-agent referrals-none <id>`. This ends that job's referral path, so `/job-hunt auto` fills it. Don't run it when the search was cut short (daily limit, LinkedIn warning, login wall); the job is searched again next run.
 7. Follow-ups: for each item in `contact-quota`'s `follow_ups_due` (use the item's `id` as the contact id), read the contact (`uv run job-agent contacts --job <job_id>`) and draft one short, polite follow-up (2–3 sentences, restating the role and the ask). Write `{"follow_up": "..."}` to `out/<job_id>/followup.tmp.json` and run `uv run job-agent contact-followup <id> --file out/<job_id>/followup.tmp.json`.
 8. Report: contacts added per job, `left_today` (a run with no quota left reports "follow-ups only"), follow-ups drafted, and any LinkedIn warnings. Tell the user to open the dashboard's **Referrals** tab. There they copy each note, send it themselves, and click **Sent**; later they click Replied, Referred or No response.
 
 ## `/job-hunt apply`: fill approved applications
 
-1. `uv run job-agent next-approved` → `{"ready_to_fill": [...], "held": [...]}`. Fill only `ready_to_fill` jobs (each has `url`, `resume_pdf`, `answers` and `hold_reason`). For a `ready_to_fill` job whose `hold_reason` is `expired`, first tell the user "<title> at <company>: the 3-day referral wait ended with no referral — filling it now." For each `held` job, tell the user "<title> at <company> is waiting on referrals until <hold_ends_at>". They can click **Apply now** in the dashboard's Referrals tab to skip the wait.
+1. `uv run job-agent next-approved` → `{"ready_to_fill": [...], "held": [...]}`. Fill only `ready_to_fill` jobs (each has `url`, `resume_pdf`, `answers`, `hold_reason`, `auto_fill` and `auto_fill_reason`). `auto_fill` is true when the job's referral path ended without a referral: `no_contacts` (the search found nobody), `no_referral` (the 3-day hold ended), `no_response` (every sent note got No response), or `override` (the user clicked Apply now). It is false while drafted notes are unsent, a referral came in, or referrals were not searched yet; `/job-hunt apply` can still fill those, `/job-hunt auto` cannot. For a `ready_to_fill` job whose `hold_reason` is `expired`, first tell the user "<title> at <company>: the 3-day referral wait ended with no referral — filling it now." For each `held` job, tell the user "<title> at <company> is waiting on referrals until <hold_ends_at>". They can click **Apply now** in the dashboard's Referrals tab to skip the wait.
 2. For each job, one at a time:
    - Open `url`. If the posting is gone: `uv run job-agent mark <id> expired`.
    - Check the requirements on the posting page against what was recorded (`min_years`, tier). If they differ (e.g. more years now required), stop and tell the user before doing anything else.
    - Before clicking any Apply button, read the page (`read_page` / `get_page_text`) and determine whether it opens a form/modal or applies instantly (e.g. Naukri "Apply" without a questionnaire, Wellfound one-click). If it would apply instantly or you cannot tell, do NOT click: tell the user "<title> at <company> uses one-click apply — please click Apply yourself" and leave the job `approved`. Only click Apply when it clearly opens a form, a modal, or an external careers site. On an external ATS (Workday, Greenhouse, Lever…), continue there. If it asks to create an account, stop and hand over to the user.
    - Upload `resume_pdf` with the file upload tool wherever a resume upload exists (replace any previously attached resume).
    - Fill fields using `answers` exactly. For a question not covered there, **stop and ask the user in chat**. Never guess.
-   - On the final review page, or any step with no unfilled fields left (see hard rule 1), **do not click anything**. Run `uv run job-agent mark <id> filled`, then tell the user: "<title> at <company> is filled. Please review and click Submit in Chrome, then tell me when done."
+   - On the final review page, or any step with no unfilled fields left (see hard rule 1), **do not click anything**. Read the tab's current URL (`tabs_context_mcp`) and run `uv run job-agent mark <id> filled --url "<that URL>"`; the dashboard shows it as **Open filled application**. Leave the tab open. Then tell the user: "<title> at <company> is filled. Please review and click Submit in Chrome, then tell me when done."
    - When the user says it's submitted, check the page shows a success/confirmation message, then `uv run job-agent mark <id> submitted`. If they decide not to: `uv run job-agent mark <id> approved` (or `skipped` from the dashboard later).
 3. Summarize what was submitted and anything left.
 
@@ -164,14 +165,18 @@ Limits (enforced by the CLI; do not try to get around them): 2 contacts per job,
 
 Runs from a scheduled task every few hours with nobody watching. Every hard rule still applies.
 
-1. **No one can answer questions.** Wherever this skill says "ask the user" or "stop and ask", don't wait: skip that job or step, note it for the report, and continue. Never fill or submit applications in this mode (no `/job-hunt apply`).
+1. **No one can answer questions.** Wherever this skill says "ask the user" or "stop and ask", don't wait: skip that job or step, note it for the report, and continue. Never submit an application in this mode. Fill only in step 5, only jobs with `auto_fill: true`.
 2. Preflight as usual. Then run `/job-hunt "<role>"` (steps 1–5, skipping the wrap-up) for each role: AI Engineer, ML Engineer, GenAI Engineer, AI/ML Intern. Keep hard rule 7's per-site cap **across all roles combined**, so the run does at most ~30 new postings per site in total. Run the company career-page sweep (step 1, `uv run job-agent career-sweep --jd-dir out/_career`) **once every run**, and take its matches through steps 2–5 like any other site's postings.
 3. `uv run job-agent auto-approve`. It approves `ready` `good_fit` jobs with ATS ≥ 70 and lists everything else under `left_for_you`, with the reason.
 4. `/job-hunt referrals` (steps 1–7). On any LinkedIn warning, stop LinkedIn for this run.
-5. Report (short; it lands in the scheduled-task history):
+5. **Fill jobs whose referral path ended.** Run `uv run job-agent next-approved` and take the `ready_to_fill` jobs with `auto_fill: true` (approved jobs only; held jobs, unsent notes and referred jobs are left alone). Fill each with `/job-hunt apply` step 2, in its own Chrome tab, with every hard rule (hard rule 1: stop before any button that could send it, and never click Submit). Differences with nobody watching:
+   - a question not covered by `answers`, a one-click apply, an account/login wall, or changed requirements: leave the job `approved` and its tab as it is, note it for the report, and go on to the next job;
+   - when the form is filled, run `uv run job-agent mark <id> filled --url "<the tab's current URL>"` and leave the tab open on that page. Skip the "tell me when done" and `submitted` steps; the user submits later from the dashboard link.
+6. Report (short; it lands in the scheduled-task history):
    - new jobs per site (company career pages listed by company), blocked sites, and career feeds that failed;
    - **auto-approved**: title — company (ATS);
    - **needs your approval**: the `stretch`/`unclear` jobs from `left_for_you` that became `ready` this run, plus the count of all waiting ones;
    - contacts and follow-ups drafted, and `left_today`;
+   - **filled, ready for your Submit**: title — company (`auto_fill_reason`), plus jobs left `approved` because they needed you, with the reason;
    - anything skipped because it needed the user (blank `answers.yaml` fields, login walls, CAPTCHAs).
-   End with: review at http://127.0.0.1:8765 (`uv run job-agent serve`): approve stretch roles in **Jobs**, and send the drafted notes in **Referrals**.
+   End with: review at http://127.0.0.1:8765 (`uv run job-agent serve`): approve stretch roles in **Jobs**, send the drafted notes in **Referrals**, and open each job in **Filled** → **Open filled application** to review and click Submit.

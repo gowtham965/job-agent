@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from job_agent.answers import JobAnswers, check_against_bank, load_bank, load_job_answers, save_job_answers
 from job_agent.config import DASHBOARD_HOST, DASHBOARD_PORT, Paths
 from job_agent.pipeline import ready_problems, run_render
-from job_agent.referrals import CONTACT_STATUSES, ContactIn
+from job_agent.referrals import CONTACT_STATUSES, ContactIn, auto_fill_reason
 from job_agent.store import SITES, TIERS, TRANSITIONS, ContactNotFound, InvalidTransition, JobNotFound, Store
 
 
@@ -76,7 +76,16 @@ def cmd_mark(args, paths, store):
         if problems:
             _print({"ok": False, "errors": problems})
             return 1
-    _print({"ok": True, "job": asdict(store.set_status(args.id, args.status, reason=args.reason))})
+    if args.url is not None and args.status != "filled":
+        _print({"ok": False, "errors": ["--url is only for `mark <id> filled` (the application page to review)"]})
+        return 1
+    job = store.set_status(args.id, args.status, reason=args.reason, filled_url=args.url)
+    _print({"ok": True, "job": asdict(job)})
+    return 0
+
+
+def cmd_referrals_none(args, paths, store):
+    _print({"ok": True, "job": asdict(store.set_no_referrals(args.id))})
     return 0
 
 
@@ -128,8 +137,10 @@ def cmd_next_approved(args, paths, store):
             continue
         d = paths.job_dir(job.id)
         answers = load_job_answers(d / "answers.json").model_dump() if (d / "answers.json").exists() else None
+        why = auto_fill_reason(hold, [c.status for c in store.list_contacts(job.id)], job.no_referrals_at is not None)
         ready.append({**asdict(job), "resume_pdf": str((d / "resume.pdf").resolve()),
-                      "answers": answers, "hold_reason": hold.reason})
+                      "answers": answers, "hold_reason": hold.reason,
+                      "auto_fill": why is not None, "auto_fill_reason": why})
     _print({"ready_to_fill": ready, "held": held})
     return 0
 
@@ -306,7 +317,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("id", type=int)
     p.add_argument("status", choices=sorted(TRANSITIONS))
     p.add_argument("--reason")
+    p.add_argument("--url", help="with `filled`: the application page the browser ended on, for the user to review and submit")
     p.set_defaults(func=cmd_mark)
+
+    p = sub.add_parser("referrals-none", help="record that the referral search found nobody to contact for a job")
+    p.add_argument("id", type=int)
+    p.set_defaults(func=cmd_referrals_none)
 
     p = sub.add_parser("list")
     p.add_argument("--status", choices=sorted(TRANSITIONS))

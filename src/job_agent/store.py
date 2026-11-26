@@ -18,6 +18,7 @@ from job_agent.referrals import (
     HoldState,
     compute_hold,
     follow_up_due,
+    is_http_url,
 )
 
 SITES = ("linkedin", "naukri", "wellfound", "internshala", "other")
@@ -53,6 +54,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     reason TEXT,
     note TEXT,
     hold_override INTEGER NOT NULL DEFAULT 0,
+    filled_url TEXT,
+    no_referrals_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -116,9 +119,12 @@ class Job:
     created_at: str
     updated_at: str
     hold_override: int
+    filled_url: str | None = None  # the application page the browser ended on when the job was filled
+    no_referrals_at: str | None = None  # when a referral search found nobody to contact for this job
 
 
-_JOB_COLUMNS = "id, site, url, company, title, location, min_years, tier, match_pct, ats_score, status, reason, note, created_at, updated_at, hold_override"
+_JOB_COLUMNS = ("id, site, url, company, title, location, min_years, tier, match_pct, ats_score, status, reason, note,"
+                " created_at, updated_at, hold_override, filled_url, no_referrals_at")
 
 
 @dataclass
@@ -190,6 +196,10 @@ class Store:
         if "hold_override" not in cols:
             with self.conn:
                 self.conn.execute("ALTER TABLE jobs ADD COLUMN hold_override INTEGER NOT NULL DEFAULT 0")
+        for col in ("filled_url", "no_referrals_at"):
+            if col not in cols:
+                with self.conn:
+                    self.conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} TEXT")
         with self.conn:  # idempotent: keep the dedupe key canonical for rows written by older versions
             for r in self.conn.execute("SELECT id, profile_url, profile_key FROM contacts").fetchall():
                 key = profile_key(r["profile_url"])
@@ -244,15 +254,37 @@ class Store:
         ).fetchall()
         return [Job(**dict(r)) for r in rows]
 
-    def set_status(self, job_id: int, status: str, *, reason: str | None = None, note: str | None = None) -> Job:
+    def set_status(self, job_id: int, status: str, *, reason: str | None = None, note: str | None = None,
+                   filled_url: str | None = None) -> Job:
         job = self.get(job_id)
         if status not in TRANSITIONS.get(job.status, set()):
             raise InvalidTransition(f"job {job_id}: cannot go from '{job.status}' to '{status}'")
+        if filled_url is not None:
+            if status != "filled":
+                raise ValueError("an application url can only be saved when marking a job filled")
+            if not is_http_url(filled_url):
+                raise ValueError(f"application url must be http(s): {filled_url!r}")
+            filled_url = filled_url.strip()
         with self.conn:
+            # filled_url is set on `filled`, kept on `submitted`, and cleared when a filled job goes back to approved
             self.conn.execute(
-                "UPDATE jobs SET status = ?, reason = COALESCE(?, reason), note = COALESCE(?, note), updated_at = ? WHERE id = ?",
-                (status, reason, note, _now(), job_id),
+                "UPDATE jobs SET status = ?, reason = COALESCE(?, reason), note = COALESCE(?, note),"
+                " filled_url = CASE WHEN ? = 'filled' THEN ? WHEN ? = 'approved' THEN NULL ELSE filled_url END,"
+                " updated_at = ? WHERE id = ?",
+                (status, reason, note, status, filled_url, status, _now(), job_id),
             )
+        return self.get(job_id)
+
+    def set_no_referrals(self, job_id: int) -> Job:
+        """Record that a referral search for this job found nobody to contact."""
+        job = self.get(job_id)
+        if job.status not in ELIGIBLE_JOB_STATUSES:
+            raise ValueError(f"job {job_id} is {job.status}; only ready or approved jobs are searched for referrals")
+        open_ = [c for c in self.list_contacts(job_id) if c.status != "skipped"]
+        if open_:
+            raise ValueError(f"job {job_id} already has {len(open_)} contact(s); it is not a job with no referrals")
+        with self.conn:
+            self.conn.execute("UPDATE jobs SET no_referrals_at = ?, updated_at = ? WHERE id = ?", (_now(), _now(), job_id))
         return self.get(job_id)
 
     def set_match(self, job_id: int, pct: float | None) -> None:

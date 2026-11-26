@@ -120,6 +120,34 @@ def compute_hold(contacts: list[tuple[str, str | None]], override: bool, now: da
     return HoldState(False, ends_at, "expired")
 
 
+# Ways a job's referral path can end without a referral; `/job-hunt auto` fills these unattended.
+AUTO_FILL_REASONS = ("no_contacts", "no_referral", "no_response", "override")
+
+
+def auto_fill_reason(hold: HoldState, contact_statuses: list[str], searched_none: bool) -> str | None:
+    """Why an approved, un-held job may be filled with nobody watching, or None to leave it for the user.
+
+    no_contacts: the referral search found nobody (or the user skipped every suggestion).
+    no_referral: the 3-day hold after a sent note ended with no referral.
+    no_response: every note that was sent got marked No response.
+    override: the user clicked Apply now.
+    Drafted notes the user has not sent yet (status `suggested`) always wait for the user.
+    """
+    if hold.held or hold.reason == "referred":
+        return None
+    if hold.reason == "override":
+        return "override"
+    if "suggested" in contact_statuses:
+        return None
+    if hold.reason == "expired":
+        return "no_referral"
+    if "no_response" in contact_statuses:
+        return "no_response"
+    if searched_none or (contact_statuses and all(s == "skipped" for s in contact_statuses)):
+        return "no_contacts"
+    return None  # referrals not searched yet
+
+
 def follow_up_due(status: str, sent_at: str | None, followed_up: bool, now: datetime) -> bool:
     if status != "sent" or followed_up or not sent_at:
         return False

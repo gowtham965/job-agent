@@ -70,6 +70,7 @@ main { flex:1; min-height:0; display:grid; grid-template-columns: 360px minmax(0
 .qsub, .qmeta, .qreason { display:block; color:var(--soft); font-size:13px; }
 .qmeta { font-size:12px; }
 .qreason { font-size:12px; font-style:italic; }
+.qlink { display:block; padding:0 20px 11px 76px; margin-top:-6px; font-size:13px; font-weight:500; }
 .ring { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:14px;
         background:conic-gradient(var(--forest) calc(var(--v) * 1%), var(--line) 0); }
 .ring > span { width:34px; height:34px; border-radius:50%; background:var(--card); display:grid; place-items:center; }
@@ -92,6 +93,7 @@ main { flex:1; min-height:0; display:grid; grid-template-columns: 360px minmax(0
 .btn, .actions button, .ask button { border:1.5px solid var(--ink); background:none; border-radius:30px; padding:8px 18px; cursor:pointer; }
 .ask .approve, .actions .approve, .btn.approve { background:var(--forest); border-color:var(--forest); color:var(--forest-ink); font-weight:500; }
 .btn.sm { padding:4px 12px; font-size:13px; }
+a.btn { display:inline-block; text-decoration:none; }
 .copy { font-size:12px; margin-left:8px; padding:1px 10px; border:1px solid var(--line); border-radius:20px; background:var(--card); cursor:pointer; vertical-align:1px; }
 
 /* detail */
@@ -254,6 +256,11 @@ function jobRow(j) {
   </button>`;
 }
 
+// The application page the browser ended on when the job was filled; the user reviews it and clicks Submit.
+function filledLink(j) {
+  return j.filled_url ? `<a class="qlink" href="${safeHref(j.filled_url)}" target="_blank" rel="noopener noreferrer">Open filled application ↗</a>` : "";
+}
+
 function groupsFor(jobs) {
   if (tab === "ready") return [
     ["Your call", "stretch and unclear roles", jobs.filter(j => j.tier !== "good_fit")],
@@ -277,7 +284,7 @@ async function loadList() {
     : "";
   el.innerHTML = bulk + groupsFor(jobs).filter(([, , js]) => js.length).map(([title, hint, js]) =>
     (title ? `<div class="qhead">${title}<small>${js.length}${hint ? ", " + hint : ""}</small></div>` : "") +
-    js.map(jobRow).join("")).join("");
+    js.map(j => jobRow(j) + (tab === "filled" ? filledLink(j) : "")).join("")).join("");
   el.querySelectorAll(".qrow").forEach(i => i.onclick = () => show(+i.dataset.id));
   const btn = document.getElementById("approve-all");
   if (btn) btn.onclick = () => approveAll(jobs.map(j => j.id));
@@ -345,6 +352,9 @@ async function show(id) {
         ${editable ? `<button class="approve" id="approve">Approve</button>` : ""}
         <button id="retailor">Re-tailor…</button>
         <button id="skip">Skip</button>
+      </div>` : ""}
+    ${job.status === "filled" ? `<div class="ask"><p>Filled up to the final step. Review it and click Submit yourself.</p>
+        ${job.filled_url ? `<a class="btn approve" href="${safeHref(job.filled_url)}" target="_blank" rel="noopener noreferrer">Open filled application ↗</a>` : `<span class="fine">No application link was saved.</span>`}
       </div>` : ""}
     ${editable ? "" : `<div class="ask quiet" style="margin-top:8px"><p>Status: ${esc(LABEL[job.status] || job.status)}${job.note ? " · note: " + esc(job.note) : ""}</p></div>`}
     <div id="msg" class="msg"></div>
