@@ -27,6 +27,10 @@ class StatusIn(BaseModel):
     status: str
 
 
+class ApproveAllIn(BaseModel):
+    ids: list[int]
+
+
 def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool = False) -> FastAPI:
     app = FastAPI(title="job-agent")
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", "127.0.0.1", "localhost"}
@@ -113,6 +117,23 @@ def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool =
     @app.post("/api/jobs/{job_id}/approve")
     def approve(job_id: int):
         return _transition(job_id, "approved")
+
+    @app.post("/api/jobs/approve-all")
+    def approve_all(body: ApproveAllIn):
+        # Approves exactly the ids the user was shown, and only those still `ready`;
+        # jobs that arrived or changed after the list loaded are left alone.
+        approved, skipped = [], []
+        with Store(paths.db) as s:
+            for job_id in body.ids:
+                try:
+                    if s.get(job_id).status != "ready":
+                        skipped.append(job_id)
+                        continue
+                    s.set_status(job_id, "approved")
+                    approved.append(job_id)
+                except (JobNotFound, InvalidTransition):
+                    skipped.append(job_id)
+        return {"approved": approved, "skipped": skipped}
 
     @app.post("/api/jobs/{job_id}/skip")
     def skip(job_id: int, body: SkipIn):

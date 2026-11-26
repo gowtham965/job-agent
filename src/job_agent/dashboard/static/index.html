@@ -4,60 +4,189 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>job-agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root { --bg:#f7f7f5; --panel:#fff; --ink:#1b1b1b; --muted:#666; --line:#e2e2de; --accent:#1f3864;
-        --good:#1e7a3c; --stretch:#b86b00; --unclear:#777; --drafted:#fff6c7; }
+:root {
+  --bg:#eef1ea; --card:#fbfcf9; --sunk:#e5eae0; --ink:#1d2b22; --soft:#5d6b61; --line:#d5dccf;
+  --forest:#1f4d3a; --forest-ink:#fbfcf9; --mint:#d3eadb; --coral:#d4553b; --coral-soft:#fbe3dc;
+  --lav:#e1d9f7; --lavink:#4a3a8c; --grey-soft:#e3e6e0; --hl:#c7e7d3; --drafted:#fff4c9; --sheet:#ffffff;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:#141c17; --card:#1c2620; --sunk:#18211b; --ink:#e6efe8; --soft:#97a89c; --line:#2c3a31;
+    --forest:#7fd1a8; --forest-ink:#10251a; --mint:#244a37; --coral:#ff8a70; --coral-soft:#4a2620;
+    --lav:#2e2750; --lavink:#c3b5ff; --grey-soft:#2a332d; --hl:#2a5a3f; --drafted:#3d3618; --sheet:#2a332d;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg:#141c17; --card:#1c2620; --sunk:#18211b; --ink:#e6efe8; --soft:#97a89c; --line:#2c3a31;
+  --forest:#7fd1a8; --forest-ink:#10251a; --mint:#244a37; --coral:#ff8a70; --coral-soft:#4a2620;
+  --lav:#2e2750; --lavink:#c3b5ff; --grey-soft:#2a332d; --hl:#2a5a3f; --drafted:#3d3618; --sheet:#2a332d;
+  color-scheme: dark;
+}
 * { box-sizing: border-box; }
-body { margin:0; font: 14px/1.45 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink); }
-header { display:flex; gap:8px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel); }
-header h1 { font-size:16px; margin:0 16px 0 0; color:var(--accent); }
-.tab { border:1px solid var(--line); background:none; padding:4px 10px; border-radius:6px; cursor:pointer; }
-.tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
-main { display:grid; grid-template-columns: 280px 1fr; height: calc(100vh - 49px); }
-#list { overflow:auto; border-right:1px solid var(--line); background:var(--panel); }
-.item { padding:10px 12px; border-bottom:1px solid var(--line); cursor:pointer; }
-.item:hover, .item.sel { background:#eef1f7; }
-.item .t { font-weight:600; }
-.item .c { color:var(--muted); font-size:12px; }
-.badge { display:inline-block; font-size:11px; padding:1px 6px; border-radius:10px; color:#fff; margin-right:4px; }
-.good_fit { background:var(--good); } .stretch { background:var(--stretch); } .unclear, .too_senior { background:var(--unclear); }
-#detail { display:grid; grid-template-columns: 1fr 1.1fr 1fr; gap:0; overflow:hidden; }
-#detail > section { overflow:auto; padding:12px 14px; border-right:1px solid var(--line); }
-#detail h2 { font-size:13px; text-transform:uppercase; color:var(--muted); margin:0 0 8px; }
-#jd { white-space:pre-wrap; }
-mark { background:#cfe8d6; }
-iframe { width:100%; height: calc(100vh - 110px); border:1px solid var(--line); background:#fff; }
-.qa { margin-bottom:10px; }
-.qa label { display:block; font-weight:600; font-size:12px; margin-bottom:2px; }
-.qa textarea { width:100%; min-height:48px; font:inherit; padding:6px; border:1px solid var(--line); border-radius:4px; }
+html, body { height: 100%; }
+body { margin:0; background:var(--bg); color:var(--ink); font: 14px/1.5 "Familjen Grotesk", system-ui, -apple-system, sans-serif;
+       display:flex; flex-direction:column; }
+button { font: inherit; color: inherit; }
+a { color: var(--forest); }
+:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+
+/* header: the pipeline */
+header { display:flex; align-items:center; gap:24px; padding:18px 24px 6px; flex-wrap:wrap; }
+header h1 { font-size:20px; font-weight:700; margin:0; letter-spacing:-.01em; }
+.flow { display:flex; flex:1 1 520px; min-width:0; }
+.step { flex:1 1 0; min-width:max-content; white-space:nowrap; text-align:left; background:none; border:0; border-top:5px solid var(--line);
+        padding:9px 12px 4px; color:var(--soft); cursor:pointer; }
+.step b { display:block; font-size:26px; line-height:1.05; color:var(--ink); font-weight:700; font-variant-numeric:tabular-nums; }
+.step.hot { border-top-color:var(--coral); }
+.step.on { border-top-color:var(--forest); color:var(--ink); }
+.step:hover { color:var(--ink); }
+.aux { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+.pill { border:1.5px solid var(--line); background:var(--card); border-radius:30px; padding:5px 14px; cursor:pointer; }
+.pill b { margin-left:4px; }
+.pill.on { border-color:var(--forest); background:var(--mint); }
+.minor { background:none; border:0; color:var(--soft); padding:5px 8px; cursor:pointer; border-radius:8px; }
+.minor.on { color:var(--ink); background:var(--sunk); font-weight:500; }
+.minor:hover { color:var(--ink); }
+#theme { margin-left:6px; }
+
+/* main: queue + detail */
+main { flex:1; min-height:0; display:grid; grid-template-columns: 360px minmax(0,1fr); margin:12px 24px 24px;
+       background:var(--card); border:1px solid var(--line); border-radius:18px; overflow:hidden; }
+#list { overflow:auto; border-right:1px solid var(--line); padding:6px 0 14px; }
+#detail { overflow:auto; padding:24px 30px 30px; }
+.qhead { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:14px 20px 4px; font-weight:700; }
+.qhead small { font-weight:400; color:var(--soft); font-size:12.5px; }
+.qrow { display:grid; grid-template-columns:44px minmax(0,1fr); gap:12px; align-items:center; width:100%; text-align:left;
+        background:none; border:0; padding:11px 20px; cursor:pointer; }
+.qrow:hover { background:var(--sunk); }
+.qrow.sel { background:var(--mint); }
+.qtext { min-width:0; display:block; }
+.qtitle { display:block; font-size:15px; font-weight:500; }
+.qsub, .qmeta, .qreason { display:block; color:var(--soft); font-size:13px; }
+.qmeta { font-size:12px; }
+.qreason { font-size:12px; font-style:italic; }
+.ring { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:14px;
+        background:conic-gradient(var(--forest) calc(var(--v) * 1%), var(--line) 0); }
+.ring > span { width:34px; height:34px; border-radius:50%; background:var(--card); display:grid; place-items:center; }
+.qrow:hover .ring > span { background:var(--sunk); }
+.qrow.sel .ring > span { background:var(--mint); }
+.ring.big { width:64px; height:64px; font-size:20px; }
+.ring.big > span { width:50px; height:50px; }
+.tag { display:inline-block; font-size:11.5px; font-weight:500; padding:1px 9px; border-radius:20px; margin-left:6px; vertical-align:2px; white-space:nowrap; }
+.tag.stretch { background:var(--coral); color:#fff; }
+.tag.unclear, .tag.plain { background:var(--grey-soft); color:var(--soft); }
+.tag.good { background:var(--mint); color:var(--forest); }
+.tag.auto { background:var(--lav); color:var(--lavink); }
+.tag.rel { background:var(--sunk); color:var(--ink); }
+.tag:first-child { margin-left:0; }
+.bulk { padding:10px 20px 4px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.empty { padding:28px 24px; color:var(--soft); max-width:46ch; }
+.empty b { display:block; color:var(--ink); font-size:16px; margin-bottom:4px; }
+
+/* buttons */
+.btn, .actions button, .ask button { border:1.5px solid var(--ink); background:none; border-radius:30px; padding:8px 18px; cursor:pointer; }
+.ask .approve, .actions .approve, .btn.approve { background:var(--forest); border-color:var(--forest); color:var(--forest-ink); font-weight:500; }
+.btn.sm { padding:4px 12px; font-size:13px; }
+.copy { font-size:12px; margin-left:8px; padding:1px 10px; border:1px solid var(--line); border-radius:20px; background:var(--card); cursor:pointer; vertical-align:1px; }
+
+/* detail */
+.back { display:none; background:none; border:0; color:var(--forest); padding:0; margin-bottom:10px; cursor:pointer; }
+.dtags { margin-bottom:6px; }
+.dhead h2 { font-size:30px; line-height:1.1; margin:0; letter-spacing:-.01em; font-weight:700; }
+.who { color:var(--soft); font-size:15px; margin:6px 0 18px; }
+.ask { display:flex; gap:10px 14px; align-items:center; background:var(--bg); border-radius:14px; padding:14px 18px; flex-wrap:wrap; }
+.ask p { margin:0; flex:1 1 240px; }
+.ask.quiet { color:var(--soft); }
+.msg { color:var(--coral); font-size:13px; margin-top:8px; white-space:pre-wrap; }
+.ptabs { display:flex; gap:24px; margin:22px 0 16px; border-bottom:1px solid var(--line); }
+.ptabs button { background:none; border:0; border-bottom:2px solid transparent; padding:0 0 10px; color:var(--soft); cursor:pointer; }
+.ptabs button.on { color:var(--ink); border-bottom-color:var(--ink); }
+.pcols { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:26px; align-items:start; }
+.panel[hidden] { display:none; }
+iframe { width:100%; height:max(560px, calc(100vh - 330px)); border:1px solid var(--line); border-radius:10px; background:var(--sheet); }
+#jd { white-space:pre-wrap; max-width:78ch; line-height:1.6; }
+mark { background:var(--hl); color:inherit; border-radius:3px; padding:0 2px; }
+aside h3 { font-size:14px; margin:0 0 8px; }
+aside section { margin-bottom:22px; }
+.score { display:flex; gap:14px; align-items:center; }
+.score dl { margin:0; display:grid; grid-template-columns:auto auto; gap:2px 10px; font-size:13px; }
+.score dt { color:var(--soft); } .score dd { margin:0; font-weight:500; font-variant-numeric:tabular-nums; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chips span { font-size:12.5px; padding:2px 10px; border-radius:20px; background:var(--mint); }
+.chips span.miss { background:none; border:1.5px dashed var(--coral); color:var(--coral); }
+.chips span.add { background:none; border:1.5px solid var(--line); }
+.fine { color:var(--soft); font-size:12.5px; }
+.warn { color:var(--coral); }
+.qa { margin-bottom:14px; max-width:78ch; }
+.qa label { display:block; font-weight:500; margin-bottom:4px; }
+.qa label .fine { font-weight:400; }
+.qa textarea { width:100%; min-height:52px; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); resize:vertical; }
 .qa.drafted textarea { background:var(--drafted); }
-.qa.bank textarea { background:#f0f0f0; }
-.actions { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
-.actions button { padding:6px 12px; border-radius:6px; border:1px solid var(--line); cursor:pointer; background:#fff; }
-.actions .approve { background:var(--good); color:#fff; border-color:var(--good); }
-.meta { color:var(--muted); font-size:12px; margin-bottom:8px; }
-.missing { color:#a33; }
-#msg { color:#a33; font-size:12px; }
-.empty { padding:24px; color:var(--muted); }
-.card { border:1px solid var(--line); border-radius:6px; padding:10px 12px; margin-bottom:12px; background:#fff; }
-.rel { background:var(--accent); }
-.due { background:var(--drafted); cursor:default; }
-.copy { font-size:11px; margin-left:6px; padding:1px 6px; border:1px solid var(--line); border-radius:4px; background:#fff; cursor:pointer; }
+.qa.bank textarea, .qa textarea[readonly] { background:var(--sunk); }
+.actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 2px; }
+
+/* referrals */
+.followups { margin:8px 12px 4px; padding:12px 14px; border-radius:14px; background:var(--drafted); }
+.followups > b { display:block; margin-bottom:6px; }
+.fu { padding:8px 0; border-top:1px solid var(--line); cursor:pointer; font-size:13px; }
+.fu .fine { margin-top:4px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.contact { border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-bottom:14px; background:var(--card); max-width:860px; }
+.contact .name { font-size:16px; font-weight:700; text-decoration:none; }
+.contact .name:hover { text-decoration:underline; }
+.contact .fine { margin-top:2px; }
+
+/* phone: list first, tap a job to open it */
+@media (max-width: 860px) {
+  header { padding:14px 16px 4px; gap:10px; }
+  .flow { flex-basis:100%; order:3; overflow-x:auto; }
+  main { grid-template-columns:1fr; margin:8px 0 0; border-radius:18px 18px 0 0; border-bottom:0; }
+  #list { border-right:0; }
+  body.open #list { display:none; }
+  body:not(.open) #detail { display:none; }
+  #detail { padding:16px; }
+  .back { display:inline-block; }
+  .dhead h2 { font-size:24px; }
+  .pcols { grid-template-columns:1fr; }
+  aside { order:-1; }
+  iframe { height:75vh; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .step, .qrow, .pill { transition: background-color .15s, border-color .15s, color .15s; }
+}
 </style>
 </head>
 <body>
 <header>
   <h1>job-agent</h1>
-  <div id="tabs"></div>
+  <nav class="flow" id="tabs" aria-label="Pipeline"></nav>
+  <div class="aux" id="aux"></div>
 </header>
 <main>
   <div id="list"></div>
-  <div id="detail"><div class="empty">Select a job.</div></div>
+  <div id="detail"></div>
 </main>
 <script>
 const TABS = [["ready","Ready"],["referrals","Referrals"],["needs_attention","Needs attention"],["approved","Approved"],["filled","Filled"],["submitted","Submitted"],["skipped","Skipped"],["rejected","Rejected"],["expired","Expired"]];
+const FLOW = ["ready", "needs_attention", "approved", "filled", "submitted"];
+const MINOR = ["skipped", "rejected", "expired"];
+const LABEL = Object.fromEntries(TABS);
 const TIER_LABEL = {good_fit:"good fit", stretch:"stretch", unclear:"unclear", too_senior:"too senior"};
-let tab = "ready", current = null;
+const TIER_CLASS = {good_fit:"good", stretch:"stretch", unclear:"unclear", too_senior:"unclear"};
+let tab = "ready", current = null, pane = "resume";
+
+/* theme: follows the system until the user picks one */
+function storedTheme() { try { return localStorage.getItem("theme"); } catch (_) { return null; } }
+function applyTheme(t) { if (t) document.documentElement.dataset.theme = t; }
+function isDark() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+}
+applyTheme(storedTheme());
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", "X-Job-Agent": "1" } });
@@ -72,39 +201,130 @@ function highlight(text, terms) {
   const alt = terms.map(t => esc(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   return html.replace(new RegExp("(?<![A-Za-z0-9])(" + alt + ")(?![A-Za-z0-9])", "gi"), "<mark>$1</mark>");
 }
+// Destructured so the reason is never read as a dotted HTML sink (see tests/test_dashboard.py).
+function isAuto({ reason }) { return /^auto-approved/.test(reason || ""); }
+function tierTag(tier) { return `<span class="tag ${TIER_CLASS[tier] || "plain"}">${esc(TIER_LABEL[tier] || tier)}</span>`; }
+function ring(v, big) {
+  const n = v == null ? null : Number(v);
+  return `<span class="ring${big ? " big" : ""}" style="--v:${n ?? 0}" title="ATS score"><span>${n ?? "–"}</span></span>`;
+}
+function openDetail(on) { document.body.classList.toggle("open", on); }
+function emptyDetail(title, text) {
+  document.getElementById("detail").innerHTML = `<div class="empty"><b>${title}</b>${text}</div>`;
+  openDetail(false);
+}
+function idleDetail() {
+  if (tab === "referrals") emptyDetail("Pick a job", "Its referral contacts and drafted notes open here.");
+  else emptyDetail("Pick a job", "Its tailored resume, the job posting and your answers open here.");
+}
 
 async function loadTabs() {
   const counts = await api("/api/counts");
   try { counts.referrals = (await api("/api/referrals")).jobs.length; } catch (_) { counts.referrals = 0; }
-  document.getElementById("tabs").innerHTML = TABS.map(([k, label]) =>
-    `<button class="tab ${k === tab ? "active" : ""}" data-k="${k}">${label} (${counts[k] || 0})</button>`).join(" ");
-  document.querySelectorAll(".tab").forEach(b => b.onclick = () => { tab = b.dataset.k; refresh(); });
+  document.getElementById("tabs").innerHTML = FLOW.map(k => {
+    const n = counts[k] || 0;
+    return `<button class="step ${k === tab ? "on" : ""} ${k === "needs_attention" && n ? "hot" : ""}" data-k="${k}"
+      style="flex-grow:${(1 + Math.sqrt(n)).toFixed(2)}"><b>${n}</b>${LABEL[k]}</button>`;
+  }).join("");
+  document.getElementById("aux").innerHTML =
+    `<button class="pill ${tab === "referrals" ? "on" : ""}" data-k="referrals">Referrals<b>${counts.referrals || 0}</b></button>` +
+    MINOR.map(k => `<button class="minor ${k === tab ? "on" : ""}" data-k="${k}">${LABEL[k]} ${counts[k] || 0}</button>`).join("") +
+    `<button class="minor" id="theme" aria-label="Switch colour theme">${isDark() ? "Light" : "Dark"}</button>`;
+  document.querySelectorAll("header [data-k]").forEach(b => b.onclick = () => {
+    tab = b.dataset.k; current = null; idleDetail(); refresh();
+  });
+  document.getElementById("theme").onclick = () => {
+    const t = isDark() ? "light" : "dark";
+    applyTheme(t);
+    try { localStorage.setItem("theme", t); } catch (_) {}
+    loadTabs();
+  };
+}
+
+function jobRow(j) {
+  const auto = isAuto(j);
+  return `<button class="qrow ${current && current.job.id === j.id ? "sel" : ""}" data-id="${j.id}">
+    ${ring(j.ats_score)}
+    <span class="qtext">
+      <span class="qtitle">${esc(j.title)}${j.tier === "good_fit" ? "" : tierTag(j.tier)}${auto ? `<span class="tag auto">auto-approved</span>` : ""}</span>
+      <span class="qsub">${esc(j.company)}${j.location ? ", " + esc(j.location) : ""}</span>
+      <span class="qmeta">${esc(j.site)}${j.match_pct != null ? `, ${j.match_pct}% match` : ""}${tab === "submitted" ? `, submitted ${esc(String(j.updated_at).slice(0, 10))}` : ""}</span>
+      ${j.reason ? (auto ? "" : `<span class="qreason">${esc(j.reason)}</span>`) : ""}
+    </span>
+  </button>`;
+}
+
+function groupsFor(jobs) {
+  if (tab === "ready") return [
+    ["Your call", "stretch and unclear roles", jobs.filter(j => j.tier !== "good_fit")],
+    ["Good fit", "", jobs.filter(j => j.tier === "good_fit")]];
+  if (tab === "approved") return [
+    ["Approved for you", "good fit, ATS 70+", jobs.filter(isAuto)],
+    ["Approved by you", "", jobs.filter(j => !isAuto(j))]];
+  return [["", "", jobs]];
 }
 
 async function loadList() {
   if (tab === "referrals") return loadReferralList();
   const jobs = await api(`/api/jobs?status=${tab}`);
   const el = document.getElementById("list");
-  if (!jobs.length) { el.innerHTML = `<div class="empty">Nothing here.</div>`; return; }
-  el.innerHTML = jobs.map(j => `
-    <div class="item ${current && current.job.id === j.id ? "sel" : ""}" data-id="${j.id}">
-      <div><span class="badge ${j.tier}">${TIER_LABEL[j.tier] || j.tier}</span>${j.ats_score != null ? "ATS " + j.ats_score + " · " : ""}${j.match_pct != null ? j.match_pct + "% match" : ""}</div>
-      <div class="t">${esc(j.title)}</div>
-      <div class="c">${esc(j.company)} · ${esc(j.site)}${j.location ? " · " + esc(j.location) : ""}</div>
-      ${tab === "submitted" ? `<div class="c">Submitted ${esc(String(j.updated_at).slice(0, 10))}</div>` : ""}
-      ${j.reason ? `<div class="c">${esc(j.reason)}</div>` : ""}
-    </div>`).join("");
-  el.querySelectorAll(".item").forEach(i => i.onclick = () => show(+i.dataset.id));
+  if (!jobs.length) {
+    el.innerHTML = `<div class="empty"><b>Nothing in ${esc(LABEL[tab])}</b>${tab === "ready" ? "Run /job-hunt to find and tailor new jobs." : "Jobs show up here as they move along."}</div>`;
+    return;
+  }
+  const bulk = tab === "ready"
+    ? `<div class="bulk"><button class="btn sm approve" id="approve-all">Approve all ${jobs.length}</button><span id="bulk-msg" class="fine warn"></span></div>`
+    : "";
+  el.innerHTML = bulk + groupsFor(jobs).filter(([, , js]) => js.length).map(([title, hint, js]) =>
+    (title ? `<div class="qhead">${title}<small>${js.length}${hint ? ", " + hint : ""}</small></div>` : "") +
+    js.map(jobRow).join("")).join("");
+  el.querySelectorAll(".qrow").forEach(i => i.onclick = () => show(+i.dataset.id));
+  const btn = document.getElementById("approve-all");
+  if (btn) btn.onclick = () => approveAll(jobs.map(j => j.id));
+}
+
+async function approveAll(ids) {
+  if (!confirm(`Approve all ${ids.length} ready jobs? They will go to the apply queue.`)) return;
+  try {
+    if (current && current.answers && current.job.status === "ready") await saveAnswers();
+    const r = await api("/api/jobs/approve-all", { method: "POST", body: JSON.stringify({ ids }) });
+    current = null;
+    emptyDetail(`Approved ${r.approved.length}`, r.skipped.length ? `Skipped ${r.skipped.length} that were no longer ready.` : "They are in the apply queue now.");
+    refresh();
+  } catch (e) { document.getElementById("bulk-msg").textContent = e.message; }
 }
 
 function answersHtml(a, editable) {
-  if (!a) return `<div class="meta">No answers yet.</div>`;
-  const upload = a.resume_upload === false ? `<div class="meta">Site sends its own profile resume (no upload).</div>` : "";
+  if (!a) return `<div class="fine">No answers yet.</div>`;
+  const upload = a.resume_upload === false ? `<p class="fine">This site sends its own profile resume, so nothing is uploaded.</p>` : "";
   return upload + a.answers.map((q, i) => `
-    <div class="qa ${q.source}">
-      <label>${esc(q.question)} <span class="meta">(${q.source}${q.edited ? ", edited" : ""})</span></label>
+    <div class="qa ${esc(q.source)}">
+      <label>${esc(q.question)} <span class="fine">(${esc(q.source)}${q.edited ? ", edited" : ""})</span></label>
       <textarea data-i="${i}" ${editable && q.source === "drafted" ? "" : "readonly"}>${esc(q.answer)}</textarea>
     </div>`).join("");
+}
+
+function askText(job) {
+  if (job.status === "needs_attention") return "The resume didn't pass its checks. Re-tailor it with a note, or skip the job.";
+  if (job.tier === "good_fit") return "Approve to send it to the apply queue.";
+  return `This is a${job.tier === "unclear" ? "n" : ""} ${esc(TIER_LABEL[job.tier] || job.tier)} role, so it waits for you. Approve to send it to the apply queue.`;
+}
+
+function sideHtml(report) {
+  if (!report) return `<p class="fine">No match report yet.</p>`;
+  const matched = report.matched || [], missing = report.missing || [], ats = report.ats, layout = report.layout;
+  return `
+    ${ats ? `<section><h3>Match</h3><div class="score">${ring(ats.score, true)}<dl>
+        <dt>Keywords</dt><dd>${ats.keyword_pct ?? "n/a"}${ats.keyword_pct != null ? "%" : ""}</dd>
+        <dt>Title</dt><dd>${ats.title_match ? "matches" : "differs"}</dd>
+        <dt>Numbers</dt><dd>${ats.metric_bullets_pct}% of bullets</dd></dl></div>
+        ${ats.below_target ? `<p class="fine warn">Below the ATS target.</p>` : ""}
+        ${ats.parse_issues.length ? `<p class="fine warn">Parse issues: ${ats.parse_issues.map(esc).join("; ")}</p>` : ""}</section>` : ""}
+    ${matched.length || missing.length ? `<section><h3>Keywords from the posting</h3><div class="chips">
+        ${matched.map(t => `<span>${esc(t)}</span>`).join("")}${missing.map(t => `<span class="miss" title="Not on the resume">${esc(t)}</span>`).join("")}
+      </div>${missing.length ? `<p class="fine">Dashed ones are not on the resume.</p>` : ""}</section>` : ""}
+    ${ats?.addable?.length ? `<section><h3>In your profile, not on this resume</h3><div class="chips">${ats.addable.map(t => `<span class="add">${esc(t)}</span>`).join("")}</div></section>` : ""}
+    ${layout ? `<section><h3>Layout</h3><p class="fine">${layout.pages} page(s), ${Math.round(layout.fill * 100)}% filled, ${layout.short_tails.length} short line(s), attempt ${report.attempt}.</p></section>` : ""}`;
 }
 
 async function show(id) {
@@ -112,33 +332,42 @@ async function show(id) {
   const { job, jd, report, answers, has_pdf } = current;
   const editable = job.status === "ready";
   const actionable = ["ready", "needs_attention"].includes(job.status);
-  const matched = report?.matched || [], missing = report?.missing || [];
+  const matched = report?.matched || [];
+  const panes = [["resume", "Resume"], ["jd", "Job description"], ["answers", `Answers${answers ? " (" + answers.answers.length + ")" : ""}`]];
   document.getElementById("detail").innerHTML = `
-    <section>
-      <h2>Job description</h2>
-      <div class="meta"><a href="${safeHref(job.url)}" target="_blank" rel="noopener noreferrer">${esc(job.title)} — ${esc(job.company)}</a><br>
-        Min years: ${job.min_years ?? "not stated"} · ${TIER_LABEL[job.tier] || job.tier}</div>
-      ${missing.length ? `<div class="meta missing">JD terms not on resume: ${missing.map(esc).join(", ")}</div>` : ""}
-      <div id="jd">${highlight(jd, matched)}</div>
-    </section>
-    <section>
-      <h2>Resume</h2>
-      ${report?.layout ? `<div class="meta">fill ${Math.round(report.layout.fill * 100)}% · ${report.layout.pages} page(s) · short tails ${report.layout.short_tails.length} · attempt ${report.attempt}</div>` : ""}
-      ${report?.ats ? `<div class="meta ${report.ats.below_target ? "missing" : ""}">ATS ${report.ats.score}/100 · keywords ${report.ats.keyword_pct ?? "n/a"}% · title ${report.ats.title_match ? "✓" : "✗"} · ${report.ats.metric_bullets_pct}% of bullets have numbers${report.ats.parse_issues.length ? " · parse: " + report.ats.parse_issues.map(esc).join("; ") : ""}</div>` : ""}
-      ${report?.ats?.addable?.length ? `<div class="meta">In your profile but not on this resume: ${report.ats.addable.map(esc).join(", ")}</div>` : ""}
-      ${has_pdf ? `<iframe src="/api/jobs/${job.id}/resume.pdf#view=FitH"></iframe>` : `<div class="meta">No PDF yet.</div>`}
-    </section>
-    <section>
-      <h2>Answers</h2>
-      <div id="answers">${answersHtml(answers, editable)}</div>
-      ${actionable ? `<div class="actions">
+    <div class="dhead">
+      <button class="back" id="back">‹ ${esc(LABEL[tab])}</button>
+      <div class="dtags">${tierTag(job.tier)}<span class="tag plain">${job.min_years != null ? "asks for " + job.min_years + " yrs" : "years not stated"}</span>${isAuto(job) ? `<span class="tag auto">auto-approved</span>` : ""}</div>
+      <h2>${esc(job.title)}</h2>
+      <div class="who">${esc(job.company)}${job.location ? ", " + esc(job.location) : ""}. <a href="${safeHref(job.url)}" target="_blank" rel="noopener noreferrer">Open the posting</a></div>
+    </div>
+    ${actionable ? `<div class="ask"><p>${askText(job)}</p>
         ${editable ? `<button class="approve" id="approve">Approve</button>` : ""}
-        <button id="skip">Skip</button>
         <button id="retailor">Re-tailor…</button>
+        <button id="skip">Skip</button>
       </div>` : ""}
-      ${editable ? "" : `<div class="meta">Status: ${esc(job.status)}${job.note ? " · note: " + esc(job.note) : ""}</div>`}
-      <div id="msg"></div>
-    </section>`;
+    ${editable ? "" : `<div class="ask quiet" style="margin-top:8px"><p>Status: ${esc(LABEL[job.status] || job.status)}${job.note ? " · note: " + esc(job.note) : ""}</p></div>`}
+    <div id="msg" class="msg"></div>
+    <div class="ptabs" role="tablist">${panes.map(([k, l]) => `<button role="tab" data-pane="${k}" class="${k === pane ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="pcols">
+      <div>
+        <div class="panel" data-panel="resume" ${pane === "resume" ? "" : "hidden"}>
+          ${has_pdf ? `<iframe title="Tailored resume" src="/api/jobs/${job.id}/resume.pdf#view=FitH"></iframe>` : `<p class="fine">No PDF yet.</p>`}
+        </div>
+        <div class="panel" data-panel="jd" ${pane === "jd" ? "" : "hidden"}><div id="jd">${highlight(jd, matched)}</div></div>
+        <div class="panel" data-panel="answers" ${pane === "answers" ? "" : "hidden"}><div id="answers">${answersHtml(answers, editable)}</div></div>
+      </div>
+      <aside>${sideHtml(report)}</aside>
+    </div>`;
+  openDetail(true);
+  const d = document.getElementById("detail");
+  d.scrollTop = 0;
+  d.querySelectorAll("[data-pane]").forEach(b => b.onclick = () => {
+    pane = b.dataset.pane;
+    d.querySelectorAll("[data-pane]").forEach(x => x.classList.toggle("on", x === b));
+    d.querySelectorAll("[data-panel]").forEach(p => { p.hidden = p.dataset.panel !== pane; });
+  });
+  document.getElementById("back").onclick = () => { current = null; idleDetail(); loadList(); };
   if (editable) document.getElementById("approve").onclick = approve;
   if (actionable) {
     document.getElementById("skip").onclick = async () => {
@@ -173,7 +402,7 @@ async function act(path, body) {
   try {
     await api(path, { method: "POST", body: JSON.stringify(body) });
     current = null;
-    document.getElementById("detail").innerHTML = `<div class="empty">Done. Select the next job.</div>`;
+    emptyDetail("Done", "Pick the next job from the list.");
     refresh();
   } catch (e) { document.getElementById("msg").textContent = e.message; }
 }
@@ -197,26 +426,32 @@ async function loadReferralList() {
   const ready = referrals.follow_ups_ready || [];
   const dueList = referrals.follow_ups_due;
   const readyHtml = ready.map(({ id, job_id, name, job_title, follow_up }) =>
-    `<div class="c" data-job="${job_id}"><b>Follow-up ready to send:</b> ${esc(name)} — ${esc(job_title)}
+    `<div class="fu" data-job="${job_id}"><b>Ready to send:</b> ${esc(name)}, ${esc(job_title)}
       <button class="copy" data-fucopy="${id}">Copy</button>
-      <div class="meta">${esc(follow_up)}</div></div>`).join("");
+      <div class="fine">${esc(follow_up)}</div></div>`).join("");
   const dueHtml = dueList.map(({ job_id, name, job_title }) =>
-    `<div class="c" data-job="${job_id}"><b>Follow-up due, not drafted:</b> ${esc(name)} — ${esc(job_title)}</div>`).join("");
+    `<div class="fu" data-job="${job_id}"><b>Due, not drafted:</b> ${esc(name)}, ${esc(job_title)}</div>`).join("");
   const due = ready.length || dueList.length
-    ? `<div class="item due"><b>Follow-ups: ${ready.length} ready, ${dueList.length} due</b>${readyHtml}${dueHtml}</div>`
+    ? `<div class="followups"><b>Follow-ups: ${ready.length} ready, ${dueList.length} due</b>${readyHtml}${dueHtml}</div>`
     : "";
   if (!referrals.jobs.length) {
-    el.innerHTML = due + `<div class="empty">No referral contacts yet. Run /job-hunt referrals.</div>`;
+    el.innerHTML = due + `<div class="empty"><b>No referral contacts yet</b>Run /job-hunt referrals to find people at these companies.</div>`;
     return;
   }
-  el.innerHTML = due + referrals.jobs.map(({ job, hold, contacts }) => `
-    <div class="item" data-id="${job.id}">
-      <div><span class="badge ${esc(job.tier)}">${TIER_LABEL[job.tier] || esc(job.tier)}</span>${esc(holdLabel(hold))}</div>
-      <div class="t">${esc(job.title)}</div>
-      <div class="c">${esc(job.company)} · ${contacts.length} contact(s)</div>
-    </div>`).join("");
-  el.querySelectorAll(".item[data-id]").forEach(i => i.onclick = () => showReferrals(+i.dataset.id));
-  el.querySelectorAll(".c[data-job]").forEach(i => i.onclick = () => showReferrals(+i.dataset.job));
+  const sel = document.querySelector("#detail [data-ref-job]");
+  const selId = sel ? +sel.dataset.refJob : null;
+  el.innerHTML = due + `<div class="qhead">Jobs with contacts<small>${referrals.jobs.length}</small></div>` +
+    referrals.jobs.map(({ job, hold, contacts }) => `
+    <button class="qrow ${job.id === selId ? "sel" : ""}" data-id="${job.id}">
+      ${ring(job.ats_score)}
+      <span class="qtext">
+        <span class="qtitle">${esc(job.title)}${job.tier === "good_fit" ? "" : tierTag(job.tier)}</span>
+        <span class="qsub">${esc(job.company)}, ${contacts.length} contact(s)</span>
+        <span class="qmeta">${esc(holdLabel(hold))}</span>
+      </span>
+    </button>`).join("");
+  el.querySelectorAll(".qrow[data-id]").forEach(i => i.onclick = () => showReferrals(+i.dataset.id));
+  el.querySelectorAll(".fu[data-job]").forEach(i => i.onclick = () => showReferrals(+i.dataset.job));
   el.querySelectorAll("[data-fucopy]").forEach(b => b.onclick = ev => {
     ev.stopPropagation();
     const { follow_up } = ready.find(r => r.id === +b.dataset.fucopy);
@@ -228,7 +463,7 @@ function draftBox(c, field, label, rows) {
   const v = c[field];
   if (v == null) return "";
   const ro = c.status !== "suggested" || field === "follow_up" ? "readonly" : "";
-  const count = field === "connection_note" ? `<span class="meta" data-count="${c.id}">${[...v].length}/300</span>` : "";
+  const count = field === "connection_note" ? `<span class="fine" data-count="${c.id}">${[...v].length}/300</span>` : "";
   return `<div class="qa"><label>${label} ${count}<button class="copy" data-copy="${c.id}:${field}">Copy</button></label>
     <textarea rows="${rows}" data-c="${c.id}" data-f="${field}" ${ro}>${esc(v)}</textarea></div>`;
 }
@@ -238,28 +473,40 @@ function showReferrals(jobId) {
   if (!r) return;
   const { job, hold, contacts } = r;
   const d = document.getElementById("detail");
-  d.innerHTML = `<section style="grid-column: 1 / -1">
-    <h2>${esc(job.title)} — ${esc(job.company)}</h2>
-    <div class="meta">${esc(holdLabel(hold))} ${hold.held ? `<button id="applynow" class="copy">Apply now</button>` : ""}</div>
+  d.innerHTML = `<div class="dhead" data-ref-job="${job.id}">
+      <button class="back" id="back">‹ Referrals</button>
+      <div class="dtags">${tierTag(job.tier)}<span class="tag plain">${contacts.length} contact(s)</span></div>
+      <h2>${esc(job.title)}</h2>
+      <div class="who">${esc(job.company)}. <a href="${safeHref(job.url)}" target="_blank" rel="noopener noreferrer">Open the posting</a></div>
+    </div>
+    <div class="ask"><p>${esc(holdLabel(hold))}${hold.held ? ". The application waits while referrals are in progress." : ""}</p>
+      ${hold.held ? `<button id="applynow">Apply now</button>` : ""}</div>
+    <div id="msg" class="msg"></div>
+    <div style="margin-top:20px">
     ${contacts.map(c => `
-      <div class="card">
-        <div><a href="${safeHref(c.profile_url)}" target="_blank" rel="noopener noreferrer"><b>${esc(c.name)}</b></a>
-          <span class="badge rel">${esc(c.relation)}</span>
-          <span class="meta">${esc(c.status)}${c.follow_up_due ? " · follow-up due" : ""}</span></div>
-        <div class="meta">${esc(c.headline)}</div>
-        <div class="meta">${esc(c.why)}</div>
-        ${c.email ? `<div class="meta">Email: ${esc(c.email)} (listed on <a href="${safeHref(c.email_source)}" target="_blank" rel="noopener noreferrer">this page</a>)</div>` : ""}
+      <div class="contact">
+        <div><a class="name" href="${safeHref(c.profile_url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a>
+          <span class="tag rel">${esc(c.relation)}</span>
+          <span class="tag ${c.follow_up_due ? "stretch" : "plain"}">${esc(c.status)}${c.follow_up_due ? ", follow-up due" : ""}</span></div>
+        <div class="fine">${esc(c.headline)}</div>
+        <div class="fine">${esc(c.why)}</div>
+        ${c.email ? `<div class="fine">Email: ${esc(c.email)} (listed on <a href="${safeHref(c.email_source)}" target="_blank" rel="noopener noreferrer">this page</a>)</div>` : ""}
+        <div style="margin-top:12px">
         ${draftBox(c, "connection_note", "Connection note", 3)}
         ${draftBox(c, "message", "Message after they accept", 5)}
         ${draftBox(c, "email_subject", "Email subject", 1)}
         ${draftBox(c, "email_body", "Email body", 6)}
         ${draftBox(c, "follow_up", "Follow-up", 3)}
+        </div>
         <div class="actions">
           ${c.status === "suggested" ? `<button data-save="${c.id}">Save drafts</button>` : ""}
-          ${(NEXT[c.status] || []).map(s => `<button data-status="${c.id}:${s}">${STATUS_LABEL[s]}</button>`).join("")}
+          ${(NEXT[c.status] || []).map(s => `<button class="${s === "sent" || s === "referred" ? "approve" : ""}" data-status="${c.id}:${s}">${STATUS_LABEL[s]}</button>`).join("")}
         </div>
       </div>`).join("")}
-    <div id="msg"></div></section>`;
+    </div>`;
+  openDetail(true);
+  document.querySelectorAll("#list .qrow").forEach(i => i.classList.toggle("sel", +i.dataset.id === jobId));
+  document.getElementById("back").onclick = () => idleDetail();
   const fail = e => {
     let m = e.message;
     try { const j = JSON.parse(m); if (j && j.detail != null) m = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch (_) {}
@@ -280,7 +527,7 @@ function showReferrals(jobId) {
     const el = d.querySelector(`[data-count="${t.dataset.c}"]`);
     const n = [...t.value].length;
     el.textContent = `${n}/300`;
-    el.classList.toggle("missing", n > 300);
+    el.classList.toggle("warn", n > 300);
   });
   d.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
     try { await saveDrafts(b.dataset.save); await reloadReferrals(jobId); } catch (e) { fail(e); }
@@ -307,6 +554,7 @@ async function reloadReferrals(jobId) {
 }
 
 function refresh() { loadTabs(); loadList(); }
+idleDetail();
 refresh();
 </script>
 </body>

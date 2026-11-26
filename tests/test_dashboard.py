@@ -168,3 +168,22 @@ def test_submitted_tab_shows_date_and_expired_tab_exists():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert '["expired","Expired"]' in html
     assert 'tab === "submitted"' in html and "j.updated_at" in html
+
+
+def test_approve_all_approves_only_listed_ready_jobs(client, home):
+    with Store(home.db) as s:
+        s.add_job(site="naukri", url="https://x.com/2", company="Beta", title="ML Engineer", tier="good_fit")
+        s.set_status(2, "ready")
+        s.add_job(site="naukri", url="https://x.com/3", company="Gamma", title="AI Intern", tier="good_fit")
+        s.set_status(3, "ready")
+        s.add_job(site="naukri", url="https://x.com/4", company="Delta", title="DS", tier="good_fit")
+        s.set_status(4, "needs_attention")
+    r = client.post("/api/jobs/approve-all", json={"ids": [1, 2, 4, 99]})
+    assert r.status_code == 200
+    assert r.json() == {"approved": [1, 2], "skipped": [4, 99]}
+    with Store(home.db) as s:
+        assert [s.get(i).status for i in (1, 2, 3, 4)] == ["approved", "approved", "ready", "needs_attention"]
+
+
+def test_approve_all_needs_header(bare_client):
+    assert bare_client.post("/api/jobs/approve-all", json={"ids": [1]}).status_code == 403
