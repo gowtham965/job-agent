@@ -6,3 +6,4 @@ profile.yaml
 answers.yaml
 jobs.db
 out/
+.DS_Store
