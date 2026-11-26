@@ -1,0 +1,213 @@
+# Standard skill rows for tailored resumes. An item may fit several rows;
+# the first row that lists it is where it is suggested to go.
+groups:
+  Generative AI & LLMs:
+    - Generative AI
+    - Large Language Models (LLMs)
+    - Retrieval-Augmented Generation (RAG)
+    - Prompt Engineering
+    - Model Evaluation & Fine-Tuning
+    - LoRA
+    - QLoRA
+    - LLM-as-Judge Evaluation
+    - OpenAI API
+    - Claude API
+    - Anthropic API
+    - Gemini API
+    - Ollama
+    - Hybrid Retrieval (BM25 + Embeddings)
+    - Vector Databases (ChromaDB)
+    - ChromaDB
+    - Pinecone
+    - BM25
+    - Sentence-Transformers
+    - ML/RAG System Architecture Design
+    - LlamaIndex
+    - Vertex AI
+    - Amazon Bedrock
+    - Hugging Face
+    - Transformers
+    - LangChain
+  AI Agents:
+    - AI Agents
+    - Multi-Agent Systems
+    - LangGraph
+    - LangChain
+    - CrewAI
+    - Tool Calling
+    - LlamaIndex
+  Machine Learning:
+    - Machine Learning (ML)
+    - Deep Learning
+    - Natural Language Processing (NLP)
+    - Computer Vision
+    - Predictive Modeling
+    - PyTorch
+    - TensorFlow
+    - scikit-learn
+    - XGBoost
+    - OpenCV
+    - Transformers
+    - Hugging Face
+    - Model Evaluation & Fine-Tuning
+    - LoRA
+    - QLoRA
+  Programming & Data:
+    - Python
+    - Java
+    - TypeScript
+    - JavaScript
+    - React
+    - Object-Oriented Programming (OOP)
+    - Data Structures & Algorithms (DSA)
+    - SQL & Database Concepts
+    - PostgreSQL
+    - MySQL
+    - MongoDB
+    - SQLite
+    - SQLAlchemy
+    - Pandas
+    - NumPy
+    - JSON
+    - Redis
+  Backend & Deployment:
+    - FastAPI
+    - Full-Stack Development (Fullstack)
+    - JavaScript
+    - TypeScript
+    - HTML
+    - CSS
+    - SQLAlchemy
+    - APScheduler
+    - WhatsApp Cloud API
+    - Google OAuth
+    - Razorpay
+    - Render
+    - Cloudflare
+    - Pydantic
+    - REST APIs
+    - REST API Design
+    - Node.js
+    - React
+    - GraphQL
+    - Docker
+    - Kubernetes
+    - MLflow
+    - Kubeflow
+    - Model Deployment & MLOps Fundamentals
+    - GitHub Actions (CI/CD)
+    - Redis
+    - Kafka
+    - Apify
+    - PyGithub
+    - JSON
+  Cloud & Infrastructure:
+    - AWS
+    - Azure
+    - Google Cloud Platform (GCP)
+    - AWS SageMaker
+    - Vertex AI
+    - Amazon Bedrock
+    - Terraform
+    - GitHub Actions (CI/CD)
+    - Cloud Fundamentals
+    - Docker
+    - Kubernetes
+    - Linux
+    - Networking
+    - Virtualization
+    - Cybersecurity Fundamentals
+    - Windows Server Administration
+  Engineering Practices:
+    - Git/GitHub
+    - GitHub Copilot
+    - Claude Code
+    - Software Development Life Cycle (SDLC)
+    - Unit & Integration Testing
+    - Evaluation Harness Design & Reporting
+    - LLM-as-Judge Evaluation
+    - Code Review Workflows
+    - pytest
+    - Debugging
+    - Troubleshooting & Root-Cause Analysis
+    - Technical Documentation
+
+# Two names for the same thing: list at most one.
+synonyms:
+  - [Claude API, Anthropic API]
+  - [REST APIs, REST API Design]
+  - [Vector Databases (ChromaDB), ChromaDB]
+
+# Never suggested for removal, even when the JD does not name them.
+always_keep: [Python]
+
+# Roles that ship services always get a backend row (user feedback 2026-11-18).
+backend_title_words: [engineer, developer]
+backend_core: [FastAPI, Pydantic, REST APIs, Docker]
+
+# A listed skill also counts as relevant when the JD uses one of these words.
+related:
+  LoRA: [fine-tune, fine-tuning, finetune]
+  QLoRA: [fine-tune, fine-tuning, finetune]
+  Model Evaluation & Fine-Tuning: [evaluate, evaluation, fine-tune]
+  LLM-as-Judge Evaluation: [evaluate, evaluation, LLM]
+  OpenAI API: [LLM, GenAI, generative, chatbot, GPT, Copilot, Co-Pilot]
+  Claude API: [LLM, GenAI, generative, chatbot, Copilot, Co-Pilot]
+  Anthropic API: [LLM, GenAI, generative, chatbot]
+  Gemini API: [LLM, GenAI, generative, chatbot]
+  LangGraph: [agent, agentic, multi-agent, workflow]
+  LangChain: [agent, agentic, LLM, RAG]
+  CrewAI: [agent, agentic, multi-agent]
+  Tool Calling: [agent, agentic, function calling, tool use]
+  AI Agents: [agent, agentic]
+  Multi-Agent Systems: [agent, agentic]
+  Vector Databases (ChromaDB): [RAG, vector, embeddings, retrieval]
+  ChromaDB: [RAG, vector, embeddings]
+  Pinecone: [RAG, vector, embeddings]
+  Hybrid Retrieval (BM25 + Embeddings): [RAG, retrieval, search]
+  Retrieval-Augmented Generation (RAG): [retrieval]
+  Prompt Engineering: [prompt, prompting]
+  Docker: [deploy, deployment, production, container]
+  Kubernetes: [deploy, deployment, production, container]
+  FastAPI: [API, backend, services, microservices]
+  Pydantic: [API, backend, services]
+  REST APIs: [API, backend, services]
+  REST API Design: [API, backend, services]
+  MLflow: [experiment tracking, MLOps, model versions]
+  Model Deployment & MLOps Fundamentals: [deploy, deployment, production, MLOps, monitoring]
+  Git/GitHub: [version control, code review, Copilot]
+  Unit & Integration Testing: [testing, test, QA, CI/CD]
+  Technical Documentation: [document, documentation]
+  Debugging: [debug, troubleshoot]
+  SQL & Database Concepts: [SQL, database]
+  Data Structures & Algorithms (DSA): [algorithms, data structures, problem solving]
+  Object-Oriented Programming (OOP): [OOP, object-oriented]
+  Large Language Models (LLMs): [LLM, GenAI, generative]
+  Generative AI: [GenAI, LLM]
+  React: [UI, frontend, front-end, web, user interface]
+  JavaScript: [UI, frontend, front-end, web]
+  TypeScript: [UI, frontend, front-end, web]
+  Node.js: [backend, web, services]
+  Linux: [operating systems, OS, unix]
+  Windows Server Administration: [operating systems, OS]
+  PostgreSQL: [database, databases, SQL]
+  MySQL: [database, databases, SQL]
+  MongoDB: [database, databases, NoSQL]
+  Virtualization: [OpenStack, virtual machines, VMs]
+  Networking: [network, networks]
+  AWS: [cloud]
+  Azure: [cloud]
+  Google Cloud Platform (GCP): [cloud]
+  GitHub Actions (CI/CD): [CI/CD, Jenkins, pipelines, automation]
+  Machine Learning (ML): [ML, AI/ML, machine]
+  Predictive Modeling: [predictive, prediction, forecasting]
+  scikit-learn: [ML, machine, predictive, anomaly, classification]
+  XGBoost: [ML, machine, predictive, anomaly]
+  PyTorch: [ML, deep, neural]
+  TensorFlow: [ML, deep, neural]
+  Pandas: [analytics, analysis]
+  NumPy: [analytics, analysis]
+  Code Review Workflows: [code review, code reviews]
+  Full-Stack Development (Fullstack): [full-stack, fullstack, full stack, UI, frontend, backend]
+  GitHub Copilot: [Copilot, Co-Pilot, code development, AI-assisted, coding assistant]
+  Claude Code: [Copilot, Co-Pilot, code development, AI-assisted, coding assistant]

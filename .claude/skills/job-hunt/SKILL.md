@@ -97,6 +97,7 @@ Read the JSON:
 - `layout.short_tails` → for each `ref` (e.g. `projects[0].bullets[1]`, `skills[2]`, `summary`), rewrite **only that block**. Either shorten it by the tail's words so it fits on one fewer line, or lengthen it with true detail so the last line is ≥ 70% full.
 - `lint` → fix where easy. These are warnings.
 - `ats.below_target` (score < 75) → not blocking, but improve it truthfully: work terms from `ats.addable` (JD keywords already in `profile.yaml`) into skills or bullets, match the summary's role wording to the job title if that is true (`ats.title_match`), and prefer bullets with numbers. Never add a term that is not in `ats.addable` or `profile.yaml`.
+- `skills_audit` → suggestions for the skills section (not blocking). Apply every `fix` (wrong row, duplicate, synonym pair, label repeat, short line) and every `add` (JD skill already in `profile.yaml`; for engineer roles a Backend & Deployment row). Weigh each `consider` (skill the JD never mentions): drop it unless it supports the role. Re-render after changes. `uv run job-agent skills-audit [--id N] [--only-issues]` checks existing resumes (editable ones by default; `--all` includes frozen ones).
 Repeat until `ok` is true. If `attempt` reaches 4 and it is still not ok: `uv run job-agent mark <id> needs_attention` and move on.
 
 ### 5. Answers

@@ -173,6 +173,47 @@ def cmd_contacts(args, paths, store):
     return 0
 
 
+def cmd_skills_audit(args, paths, store):
+    from job_agent.profile import load_profile
+    from job_agent.resume import ResumeValidationError, load_resume
+    from job_agent.skills_audit import audit_skills
+
+    profile = load_profile(str(paths.profile))
+    if args.id:
+        jobs = [store.get(args.id)]
+    elif args.status or args.all:
+        jobs = store.list(args.status)
+    else:  # by default only resumes that can still be changed
+        jobs = [j for st in EDITABLE for j in store.list(st)]
+    results, counts = [], {"fix": 0, "add": 0, "consider": 0, "info": 0}
+    for job in jobs:
+        d = paths.out / f"{job.id:04d}"  # not job_dir(): don't create folders for jobs without a resume
+        if not (d / "resume.yaml").exists():
+            continue
+        entry = {"id": job.id, "company": job.company, "title": job.title, "status": job.status,
+                 "editable": job.status in EDITABLE}
+        try:
+            resume = load_resume(str(d / "resume.yaml"))
+        except ResumeValidationError as e:
+            results.append({**entry, "error": str(e), "suggestions": []})
+            continue
+        jd = (d / "jd.md").read_text(encoding="utf-8") if (d / "jd.md").exists() else ""
+        try:
+            report = json.loads((d / "report.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            report = None
+        suggestions = audit_skills(profile, resume, jd, job.title, report)
+        for s in suggestions:
+            counts[s["severity"]] += 1
+        if suggestions or not args.only_issues:
+            results.append({**entry, "suggestions": suggestions})
+    _print({"summary": {"jobs_checked": sum(1 for j in jobs if (paths.out / f"{j.id:04d}" / "resume.yaml").exists()),
+                        "jobs_with_fixes": sum(1 for r in results if any(s["severity"] == "fix" for s in r["suggestions"])),
+                        **counts},
+            "jobs": results})
+    return 0
+
+
 def cmd_serve(args, paths, store):
     import uvicorn
 
@@ -254,6 +295,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("contacts")
     p.add_argument("--job", type=int)
     p.set_defaults(func=cmd_contacts)
+
+    p = sub.add_parser("skills-audit", help="check the skills section of tailored resumes and suggest changes")
+    p.add_argument("--id", type=int)
+    p.add_argument("--status", choices=sorted(TRANSITIONS))
+    p.add_argument("--all", action="store_true", help="include frozen resumes (approved, submitted, ...)")
+    p.add_argument("--only-issues", action="store_true", help="hide resumes with no suggestions")
+    p.set_defaults(func=cmd_skills_audit)
 
     p = sub.add_parser("serve")
     p.add_argument("--port", type=int, default=DASHBOARD_PORT)

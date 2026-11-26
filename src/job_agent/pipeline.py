@@ -9,6 +9,7 @@ from job_agent.lint import lint_resume
 from job_agent.profile import ProfileValidationError, load_profile
 from job_agent.render import render_resume
 from job_agent.resume import ResumeValidationError, load_resume
+from job_agent.skills_audit import audit_skills
 from job_agent.store import Store
 from job_agent.verify import jd_term_violations, verify
 
@@ -29,6 +30,7 @@ def run_render(paths: Paths, store: Store, job_id: int) -> dict:
     report = {
         "job_id": job_id, "attempt": _previous_attempt(report_path) + 1, "ok": False, "errors": [],
         "verify": [], "lint": [], "layout": None, "match_pct": None, "matched": [], "missing": [], "ats": None,
+        "skills_audit": [],
     }
     try:
         profile = load_profile(str(paths.profile))
@@ -53,6 +55,8 @@ def run_render(paths: Paths, store: Store, job_id: int) -> dict:
                 store.set_match(job_id, ats.keyword_pct)
                 store.set_ats(job_id, ats.score)
                 report["ok"] = layout.ok
+                # suggestions only, never blocking
+                report["skills_audit"] = audit_skills(profile, resume, jd, job.title, report)
             except Exception as e:  # e.g. Chromium missing or a corrupt PDF: report it, keep the JSON contract
                 report["ok"] = False
                 report["errors"].append(f"render failed: {type(e).__name__}: {e}")
