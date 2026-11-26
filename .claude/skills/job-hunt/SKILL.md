@@ -44,6 +44,8 @@ Starting points (if a URL's filters no longer work, use the site's own filter UI
 - Wellfound: `https://wellfound.com/role/l/<role-slug>/bangalore` and `https://wellfound.com/role/r/<role-slug>` (remote).
 - Internshala: jobs `https://internshala.com/jobs/<role-slug>-jobs-in-bangalore/`, internships `https://internshala.com/internships/<role-slug>-internship-in-bangalore/` and `https://internshala.com/internships/work-from-home-<role-slug>-internships/`.
 
+- Company career pages: `uv run job-agent career-sweep --jd-dir out/_career` (once per run, not once per role). It reads every company in `src/job_agent/data/career_pages.yaml` through its hiring system's public job feed (Greenhouse, Lever, Ashby, SmartRecruiters) and lists AI/ML/data roles in India posted in the last 7 days that are not in the database yet, each with its full description saved as `jd_file`. No browser is needed. For each match, read the `jd_file` (it is the full description; don't open the page), then go to step 2 with `--site other` and `--jd-file <jd_file>`. The matches count as one more site for hard rule 7's cap. Report any companies under `failed`. To cover a new company, add it to `career_pages.yaml`.
+
 For each posting, open it and read the **full** description with `get_page_text`. Record the canonical posting URL (LinkedIn: `https://www.linkedin.com/jobs/view/<id>/`, not the search URL).
 
 ### 2. Filter and store
@@ -163,11 +165,11 @@ Limits (enforced by the CLI; do not try to get around them): 2 contacts per job,
 Runs from a scheduled task every few hours with nobody watching. Every hard rule still applies.
 
 1. **No one can answer questions.** Wherever this skill says "ask the user" or "stop and ask", don't wait: skip that job or step, note it for the report, and continue. Never fill or submit applications in this mode (no `/job-hunt apply`).
-2. Preflight as usual. Then run `/job-hunt "<role>"` (steps 1–5, skipping the wrap-up) for each role: AI Engineer, ML Engineer, GenAI Engineer, AI/ML Intern. Keep hard rule 7's per-site cap **across all roles combined**, so the run does at most ~30 new postings per site in total.
+2. Preflight as usual. Then run `/job-hunt "<role>"` (steps 1–5, skipping the wrap-up) for each role: AI Engineer, ML Engineer, GenAI Engineer, AI/ML Intern. Keep hard rule 7's per-site cap **across all roles combined**, so the run does at most ~30 new postings per site in total. Run the company career-page sweep (step 1, `uv run job-agent career-sweep --jd-dir out/_career`) **once every run**, and take its matches through steps 2–5 like any other site's postings.
 3. `uv run job-agent auto-approve`. It approves `ready` `good_fit` jobs with ATS ≥ 70 and lists everything else under `left_for_you`, with the reason.
 4. `/job-hunt referrals` (steps 1–7). On any LinkedIn warning, stop LinkedIn for this run.
 5. Report (short; it lands in the scheduled-task history):
-   - new jobs per site, and blocked sites;
+   - new jobs per site (company career pages listed by company), blocked sites, and career feeds that failed;
    - **auto-approved**: title — company (ATS);
    - **needs your approval**: the `stretch`/`unclear` jobs from `left_for_you` that became `ready` this run, plus the count of all waiting ones;
    - contacts and follow-ups drafted, and `left_today`;

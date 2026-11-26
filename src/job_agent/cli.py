@@ -247,6 +247,21 @@ def cmd_skills_audit(args, paths, store):
     return 0
 
 
+def cmd_career_sweep(args, paths, store):
+    from job_agent.career_pages import load_companies, sweep
+
+    companies = load_companies()
+    if args.company:
+        wanted = {c.lower() for c in args.company}
+        companies = [c for c in companies if c["company"].lower() in wanted]
+    jd_dir = Path(args.jd_dir) if args.jd_dir else None
+    if jd_dir:
+        jd_dir.mkdir(parents=True, exist_ok=True)
+    known = {j.url for j in store.list()}
+    _print(sweep(companies, days=args.days, known_urls=known, jd_dir=jd_dir))
+    return 0
+
+
 def cmd_serve(args, paths, store):
     import uvicorn
 
@@ -342,6 +357,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--all", action="store_true", help="include frozen resumes (approved, submitted, ...)")
     p.add_argument("--only-issues", action="store_true", help="hide resumes with no suggestions")
     p.set_defaults(func=cmd_skills_audit)
+
+    p = sub.add_parser("career-sweep", help="read company career pages (data/career_pages.yaml) for new AI/ML jobs in India")
+    p.add_argument("--days", type=int, default=7, help="only jobs posted in the last N days")
+    p.add_argument("--jd-dir", help="save each match's job description here, for add-job --jd-file")
+    p.add_argument("--company", action="append", help="limit to these companies (repeatable)")
+    p.set_defaults(func=cmd_career_sweep)
 
     p = sub.add_parser("serve")
     p.add_argument("--port", type=int, default=DASHBOARD_PORT)

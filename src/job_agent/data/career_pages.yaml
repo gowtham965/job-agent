@@ -1,0 +1,55 @@
+# Company career pages read on every /job-hunt search through their hiring system's public job feed.
+# ats: greenhouse | lever | ashby | smartrecruiters ; slug: the company's id in that system.
+# Add a company: find its careers page, note which system hosts it (the apply URL usually shows it), add a line.
+companies:
+  # India-founded / India-first
+  - {company: Paytm, ats: lever, slug: paytm}
+  - {company: Meesho, ats: lever, slug: meesho}
+  - {company: Hevo Data, ats: lever, slug: hevodata}
+  - {company: Sarvam AI, ats: ashby, slug: sarvam}
+  - {company: Sigmoid, ats: greenhouse, slug: sigmoid}
+  - {company: Zeta, ats: lever, slug: zeta}
+  - {company: InMobi, ats: greenhouse, slug: inmobi}
+  - {company: Mindtickle, ats: lever, slug: mindtickle}
+  - {company: Level AI, ats: lever, slug: levelai}
+  - {company: Glance, ats: greenhouse, slug: glance}
+  - {company: Druva, ats: greenhouse, slug: druva}
+  - {company: CRED, ats: lever, slug: cred}
+  - {company: Groww, ats: greenhouse, slug: groww}
+  - {company: Observe.AI, ats: greenhouse, slug: observeai}
+  - {company: Atlan, ats: ashby, slug: atlan}
+  - {company: slice, ats: greenhouse, slug: slice}
+  - {company: Navi, ats: ashby, slug: navi}
+  - {company: Razorpay, ats: greenhouse, slug: razorpaysoftwareprivatelimited}
+  - {company: Freshworks, ats: smartrecruiters, slug: freshworks}
+  # Global companies with India engineering teams
+  - {company: Databricks, ats: greenhouse, slug: databricks}
+  - {company: Rubrik, ats: greenhouse, slug: rubrik}
+  - {company: Samsara, ats: greenhouse, slug: samsara}
+  - {company: GitLab, ats: greenhouse, slug: gitlab}
+  - {company: Zscaler, ats: greenhouse, slug: zscaler}
+  - {company: Coinbase, ats: greenhouse, slug: coinbase}
+  - {company: Stripe, ats: greenhouse, slug: stripe}
+  - {company: Pure Storage, ats: greenhouse, slug: purestorage}
+  - {company: Twilio, ats: greenhouse, slug: twilio}
+  - {company: Okta, ats: greenhouse, slug: okta}
+  - {company: Reddit, ats: greenhouse, slug: reddit}
+  - {company: Pinterest, ats: greenhouse, slug: pinterest}
+  - {company: MongoDB, ats: greenhouse, slug: mongodb}
+  - {company: Datadog, ats: greenhouse, slug: datadog}
+  - {company: Toast, ats: greenhouse, slug: toast}
+  - {company: Anthropic, ats: greenhouse, slug: anthropic}
+  - {company: Snowflake, ats: ashby, slug: snowflake}
+  - {company: Dropbox, ats: greenhouse, slug: dropbox}
+  - {company: OpenAI, ats: ashby, slug: openai}
+  - {company: Airbnb, ats: greenhouse, slug: airbnb}
+  - {company: Netskope, ats: greenhouse, slug: netskope}
+  - {company: Elastic, ats: greenhouse, slug: elastic}
+  - {company: ServiceNow, ats: smartrecruiters, slug: servicenow}
+  - {company: Bosch, ats: smartrecruiters, slug: boschgroup}
+  - {company: Agoda, ats: greenhouse, slug: agoda}
+  - {company: Discord, ats: greenhouse, slug: discord}
+  - {company: Intercom, ats: greenhouse, slug: intercom}
+  - {company: Figma, ats: greenhouse, slug: figma}
+  - {company: Notion, ats: ashby, slug: notion}
+  - {company: Scale AI, ats: greenhouse, slug: scaleai}
