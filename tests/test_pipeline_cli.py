@@ -209,3 +209,46 @@ def test_ready_problems_treats_corrupt_report_as_not_ok(home):
     (d / "report.json").write_text("{not json", encoding="utf-8")
     (d / "answers.json").write_text(json.dumps({"answers": []}), encoding="utf-8")
     assert any("report" in p for p in ready_problems(home, 1))
+
+
+def _add_tiered(capsys, home, tmp_path, n, tier, ats):
+    jd = tmp_path / f"jd{n}.txt"
+    jd.write_text(f"Role {n}. Python, RAG.", encoding="utf-8")
+    _run(capsys, home, "add-job", "--site", "linkedin", "--url", f"https://www.linkedin.com/jobs/view/{n}/",
+         "--company", f"Co{n}", "--title", f"AI Engineer {n}", "--jd-file", str(jd), "--tier", tier)
+    _force_status(home, n, "ready")
+    with Store(home.db) as s:
+        s.set_ats(n, ats)
+
+
+def test_auto_approve_only_good_fit_ready_jobs_above_ats(capsys, home, tmp_path, monkeypatch):
+    import job_agent.cli as cli
+    monkeypatch.setattr(cli, "ready_problems", lambda paths, job_id: [])
+    _add_tiered(capsys, home, tmp_path, 1, "good_fit", 82)
+    _add_tiered(capsys, home, tmp_path, 2, "good_fit", 55)    # below threshold
+    _add_tiered(capsys, home, tmp_path, 3, "stretch", 95)     # stretch is always the user's call
+    _add_tiered(capsys, home, tmp_path, 4, "unclear", 90)
+    _add_tiered(capsys, home, tmp_path, 5, "good_fit", None)  # no score yet
+
+    code, out = _run(capsys, home, "auto-approve")
+    assert code == 0
+    assert [j["id"] for j in out["approved"]] == [1]
+    assert {j["id"]: j["why"] for j in out["left_for_you"]} == {
+        3: "stretch", 4: "unclear", 2: "ATS 55 < 70", 5: "no ATS score"}
+    with Store(home.db) as s:
+        assert s.get(1).status == "approved" and s.get(1).reason == "auto-approved (good_fit, ATS 82)"
+        assert [s.get(i).status for i in (2, 3, 4, 5)] == ["ready"] * 4
+
+    _, again = _run(capsys, home, "auto-approve", "--min-ats", "50")
+    assert [j["id"] for j in again["approved"]] == [2]
+
+
+def test_auto_approve_skips_job_with_ready_problems(capsys, home, tmp_path, monkeypatch):
+    import job_agent.cli as cli
+    monkeypatch.setattr(cli, "ready_problems", lambda paths, job_id: ["resume.pdf missing"])
+    _add_tiered(capsys, home, tmp_path, 1, "good_fit", 90)
+    _, out = _run(capsys, home, "auto-approve")
+    assert out["approved"] == []
+    assert out["left_for_you"][0]["why"] == "resume.pdf missing"
+    with Store(home.db) as s:
+        assert s.get(1).status == "ready"

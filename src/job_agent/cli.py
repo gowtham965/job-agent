@@ -80,6 +80,33 @@ def cmd_mark(args, paths, store):
     return 0
 
 
+AUTO_APPROVE_TIERS = ("good_fit",)
+
+
+def cmd_auto_approve(args, paths, store):
+    # The user's standing rule: good_fit roles with a strong resume are approved unattended;
+    # stretch/unclear (and anything below the ATS bar) stay `ready` for the user in the dashboard.
+    approved, left = [], []
+    for job in store.list("ready"):
+        brief = {"id": job.id, "title": job.title, "company": job.company, "tier": job.tier, "ats_score": job.ats_score}
+        if job.tier not in AUTO_APPROVE_TIERS:
+            why = job.tier
+        elif job.ats_score is None:
+            why = "no ATS score"
+        elif job.ats_score < args.min_ats:
+            why = f"ATS {job.ats_score} < {args.min_ats}"
+        else:
+            problems = ready_problems(paths, job.id)
+            why = "; ".join(problems) if problems else None
+        if why:
+            left.append({**brief, "why": why})
+            continue
+        store.set_status(job.id, "approved", reason=f"auto-approved ({job.tier}, ATS {job.ats_score})")
+        approved.append(brief)
+    _print({"approved": approved, "left_for_you": left})
+    return 0
+
+
 def cmd_list(args, paths, store):
     _print([asdict(j) for j in store.list(args.status)])
     return 0
@@ -199,6 +226,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("show")
     p.add_argument("id", type=int)
     p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser("auto-approve", help="approve ready good_fit jobs whose ATS score meets the bar")
+    p.add_argument("--min-ats", type=int, default=70)
+    p.set_defaults(func=cmd_auto_approve)
 
     sub.add_parser("next-approved").set_defaults(func=cmd_next_approved)
     sub.add_parser("status").set_defaults(func=cmd_status)
