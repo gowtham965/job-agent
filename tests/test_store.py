@@ -56,6 +56,13 @@ def test_valid_transition_chain(store):
     assert store.get(job_id).status == "submitted"
 
 
+def test_skipped_job_can_expire(store):
+    job_id, _ = _add(store)
+    for status in ["ready", "skipped", "expired"]:
+        store.set_status(job_id, status)
+    assert store.get(job_id).status == "expired"
+
+
 def test_invalid_transition_raises(store):
     job_id, _ = _add(store)
     with pytest.raises(InvalidTransition):

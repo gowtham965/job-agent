@@ -13,6 +13,10 @@ from job_agent.referrals import ELIGIBLE_JOB_STATUSES, Drafts, follow_up_due
 from job_agent.store import ContactNotFound, InvalidTransition, JobNotFound, Store
 
 STATIC = Path(__file__).parent / "static"
+# Jobs no longer pursued; their contacts are hidden from the Referrals tab.
+CLOSED_STATUSES = ("skipped", "rejected", "expired")
+# Applied jobs stay in Referrals (contacts may still reply) but are no longer held.
+APPLIED_STATUSES = ("filled", "submitted")
 
 
 class SkipIn(BaseModel):
@@ -148,7 +152,10 @@ def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool =
         return job
 
     def _hold_json(s: Store, job_id: int, now: datetime) -> dict:
-        if s.get(job_id).status not in ELIGIBLE_JOB_STATUSES:
+        status = s.get(job_id).status
+        if status in APPLIED_STATUSES:
+            return {"held": False, "ends_at": None, "reason": "applied"}
+        if status not in ELIGIBLE_JOB_STATUSES:
             return {"held": False, "ends_at": None, "reason": "inactive"}
         return asdict(s.hold(job_id, now=now))
 
@@ -156,9 +163,12 @@ def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool =
     def referrals():
         now = datetime.now(timezone.utc)
         with Store(paths.db) as s:
+            # Closed jobs (skipped, rejected, expired) drop out of Referrals entirely.
+            open_ = {c.job_id for c in s.list_contacts() if s.get(c.job_id).status not in CLOSED_STATUSES}
             by_job: dict[int, list] = {}
             for c in s.list_contacts():
-                by_job.setdefault(c.job_id, []).append(c)
+                if c.job_id in open_:
+                    by_job.setdefault(c.job_id, []).append(c)
             jobs = [
                 {
                     "job": asdict(s.get(job_id)),
@@ -168,12 +178,13 @@ def create_app(paths: Paths, port: int = DASHBOARD_PORT, allow_test_host: bool =
                 }
                 for job_id, cs in by_job.items()
             ]
-            due = [{**d, "job_title": s.get(d["job_id"]).title} for d in s.contact_quota(now=now)["follow_ups_due"]]
+            due = [{**d, "job_title": s.get(d["job_id"]).title}
+                   for d in s.contact_quota(now=now)["follow_ups_due"] if d["job_id"] in open_]
             ready = [
                 {"id": c.id, "job_id": c.job_id, "name": c.name, "job_title": s.get(c.job_id).title,
                  "follow_up": c.follow_up}
                 for c in s.list_contacts()
-                if c.status == "sent" and c.follow_up is not None
+                if c.status == "sent" and c.follow_up is not None and c.job_id in open_
             ]
         return {"jobs": jobs, "follow_ups_due": due, "follow_ups_ready": ready}
 

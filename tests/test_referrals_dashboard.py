@@ -94,9 +94,43 @@ def test_follow_up_ready_after_draft(client, home):
         {"id": 1, "job_id": 1, "name": "Priya S", "job_title": "AI Engineer", "follow_up": "Just following up."}]
 
 
-def test_hold_inactive_for_closed_job(client, home):
+def test_expired_job_leaves_referrals(client, home):
+    from datetime import datetime, timedelta, timezone
+
+    with Store(home.db) as s:
+        s.set_contact_status(1, "sent", now=datetime.now(timezone.utc) - timedelta(days=5))
+        s.set_status(1, "expired")
+    data = client.get("/api/referrals").json()
+    assert data["jobs"] == [] and data["follow_ups_due"] == [] and data["follow_ups_ready"] == []
+    with Store(home.db) as s:
+        s.set_follow_up(1, "Just following up.")
+    assert client.get("/api/referrals").json()["follow_ups_ready"] == []
+
+
+def test_skipped_job_leaves_referrals(client, home):
+    from datetime import datetime, timedelta, timezone
+
+    with Store(home.db) as s:
+        s.set_contact_status(1, "sent", now=datetime.now(timezone.utc) - timedelta(days=5))
+        s.set_follow_up(1, "Just following up.")
+        s.set_status(1, "skipped")
+    data = client.get("/api/referrals").json()
+    assert data == {"jobs": [], "follow_ups_due": [], "follow_ups_ready": []}
+
+
+def test_applied_job_stays_in_referrals_unheld(client, home):
     with Store(home.db) as s:
         s.set_contact_status(1, "sent")
-        s.set_status(1, "skipped")
-    hold = client.get("/api/referrals").json()["jobs"][0]["hold"]
-    assert hold == {"held": False, "ends_at": None, "reason": "inactive"}
+        s.set_status(1, "approved")
+        s.set_status(1, "filled")
+    jobs = client.get("/api/referrals").json()["jobs"]
+    assert [j["job"]["id"] for j in jobs] == [1]
+    assert jobs[0]["hold"] == {"held": False, "ends_at": None, "reason": "applied"}
+    with Store(home.db) as s:
+        s.set_status(1, "submitted")
+    assert client.get("/api/referrals").json()["jobs"][0]["hold"]["reason"] == "applied"
+
+
+def test_page_labels_applied_hold():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'applied: "Applied"' in html

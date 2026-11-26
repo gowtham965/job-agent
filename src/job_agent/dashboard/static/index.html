@@ -417,7 +417,7 @@ function holdLabel({ held, ends_at, reason }) {
     const ms = Math.max(0, new Date(ends_at) - Date.now());
     return `Held: ${Math.floor(ms / 86400000)}d ${Math.floor((ms % 86400000) / 3600000)}h left`;
   }
-  return { referred: "Referred ✓", override: "Applying now", expired: "Hold ended", inactive: "Job closed" }[reason] || "Not held";
+  return { referred: "Referred ✓", override: "Applying now", expired: "Hold ended", applied: "Applied", inactive: "Job closed" }[reason] || "Not held";
 }
 
 async function loadReferralList() {

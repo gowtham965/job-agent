@@ -29,7 +29,7 @@ TRANSITIONS: dict[str, set[str]] = {
     "ready": {"approved", "skipped", "found", "expired"},
     "approved": {"filled", "ready", "skipped", "expired"},
     "filled": {"submitted", "approved", "expired"},
-    "skipped": {"ready"},
+    "skipped": {"ready", "expired"},
     "rejected": set(),
     "submitted": set(),
     "expired": set(),
