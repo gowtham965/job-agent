@@ -39,8 +39,37 @@ def load_rules(path: Path = SKILL_GROUPS_PATH) -> dict:
     }
 
 
+# Short forms in row labels, so "Artificial Intelligence / ML" is read as a Machine Learning row.
+_ABBREVIATIONS = {
+    "ml": {"machine", "learning"},
+    "llm": {"large", "language", "model"},
+    "llms": {"large", "language", "model"},
+    "genai": {"generative"},
+    "rag": {"generative"},  # RAG, vector stores and prompting live in the Generative AI & LLMs row
+    "api": {"backend"},
+    "apis": {"backend"},
+}
+
+
+def _stem(w: str) -> str:
+    # "agentic" / "agents" -> "agent", "models" -> "model"; enough for matching row labels
+    if w.endswith("ic") and len(w) > 5:
+        return w[:-2]
+    if w.endswith("s") and not w.endswith("ss") and len(w) > 3:
+        return w[:-1]
+    return w
+
+
 def _words(label: str) -> set[str]:
-    return {w for w in re.split(r"[^a-z0-9]+", label.lower()) if len(w) > 2}
+    words: set[str] = set()
+    for w in re.split(r"[^a-z0-9]+", label.lower()):
+        if w in _ABBREVIATIONS:
+            words |= _ABBREVIATIONS[w]
+        elif len(w) > 2:
+            words.add(_stem(w))
+    if {"artificial", "intelligence"} <= words:  # an "Artificial Intelligence" row covers generative AI and LLMs
+        words.add("generative")
+    return words
 
 
 def _row_kind(label: str, items: list[str], rules: dict) -> str | None:

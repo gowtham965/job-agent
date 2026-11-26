@@ -148,3 +148,36 @@ def test_combined_row_label_accepts_both_areas(profile_data, resume_data):
     ])
     wrong = [s["item"] for s in audit_skills(profile, resume, "", job_title="Analyst") if s["kind"] == "wrong_row"]
     assert wrong == ["Git/GitHub"]
+
+
+def test_row_label_abbreviations_and_word_forms(profile_data, resume_data):
+    # "ML" in a label means Machine Learning, and "Agentic" names the AI Agents row
+    profile = _profile(profile_data)
+    resume = _resume(resume_data, [
+        {"category": "Artificial Intelligence / ML", "items": ["Machine Learning (ML)", "PyTorch"]},
+        {"category": "Agentic AI, RAG & ML Architecture", "items": ["AI Agents", "LangGraph", "Multi-Agent Systems"]},
+        {"category": "Programming & Data", "items": ["Python", "Pandas"]},
+    ])
+    wrong = [s["item"] for s in audit_skills(profile, resume, "", job_title="Analyst") if s["kind"] == "wrong_row"]
+    assert wrong == []
+
+
+def test_row_labels_naming_rag_apis_and_ai_accept_those_skills(profile_data, resume_data):
+    profile = _profile(profile_data)
+    resume = _resume(resume_data, [
+        {"category": "Artificial Intelligence / ML", "items": ["Machine Learning (ML)", "Large Language Models (LLMs)"]},
+        {"category": "Agentic AI, RAG & ML Architecture", "items": ["LangGraph", "Claude API", "Multi-Agent Systems"]},
+        {"category": "Programming, APIs & Data", "items": ["Python", "Java", "FastAPI"]},
+    ])
+    wrong = [s["item"] for s in audit_skills(profile, resume, "", job_title="Analyst") if s["kind"] == "wrong_row"]
+    assert wrong == []
+
+
+def test_abbreviation_does_not_accept_unrelated_rows(profile_data, resume_data):
+    profile = _profile(profile_data)
+    resume = _resume(resume_data, [
+        {"category": "Artificial Intelligence / ML", "items": ["Machine Learning (ML)", "PyTorch", "Pandas"]},
+        {"category": "Programming & Data", "items": ["Python", "Java"]},
+    ])
+    wrong = [s["item"] for s in audit_skills(profile, resume, "", job_title="Analyst") if s["kind"] == "wrong_row"]
+    assert wrong == ["Pandas"]
